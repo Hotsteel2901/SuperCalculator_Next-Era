@@ -1056,7 +1056,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           rows,
         );
         if (csv.isEmpty) {
-          throw const FormatException('The function table inputs are invalid.');
+          throw const FormatException('函数表参数输入无效。');
         }
         _tableResult = csv;
       },

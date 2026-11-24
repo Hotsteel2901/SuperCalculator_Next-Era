@@ -1,6 +1,6 @@
 {
   "@@locale": "zh",
-  "appTitle": "SuperCalculator - Next Era",
+  "appTitle": "超级计算器 · 新纪元",
   "home": "首页",
   "plotting": "绘图",
   "calculus": "微积分",
@@ -16,7 +16,7 @@
   "welcomeTitle": "一个工作台，清晰探索数学",
   "welcomeBody": "SuperCalculator - Next Era 将函数与多曲线绘图、参数控制、交点标记和自由坐标标点，与微积分、方程、ODE、数据、矩阵和金融计算统一起来。",
   "openPlotter": "打开绘图工作台",
-  "migrationStatus": "Next Era v6.0.0",
+  "migrationStatus": "新纪元 v6.1.0",
   "expression": "表达式",
   "argumentX": "x 值",
   "evaluate": "计算",
@@ -38,7 +38,7 @@
   "@versionLabel": {
     "description": "关于页面显示的应用版本"
   },
-  "version": "6.0.0",
+  "version": "6.1.0",
   "plotPoints": "已采样 {count} 个点",
   "@plotPoints": {
     "description": "当前绘图预览使用的点数量"

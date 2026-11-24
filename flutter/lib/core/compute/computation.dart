@@ -1,20 +1,42 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'calculation_models.dart';
+import 'expression_intelligence.dart';
 
-/// A small compiled expression engine used by Web and as the deterministic
-/// fallback when a native library is not available.
+/// A high-precision, cached compiled expression engine used by Web and as the
+/// deterministic fallback when a native library is not available.
 ///
-/// The parser builds an AST once and reuses it for every sample. This avoids
-/// reparsing a plot expression hundreds or thousands of times and keeps the
-/// fallback close to the native array-evaluation path.
+/// Enhancements:
+///  * LRU AST cache (128 entries) eliminates redundant parsing during panning,
+///    zooming, and real-time preview;
+///  * supports implicit multiplication (`2x`, `2sin(x)`, `(x+1)(x-1)`),
+///    full-width Chinese punctuation & Unicode math symbols (`π`, `×`, `÷`, `²`, `√`);
+///  * 40+ built-in mathematical functions, multi-argument functions, comparison
+///    operators (`<`, `>`, `<=`, `>=`, `==`, `!=`), and numerically stable
+///    hyperbolic / special functions (Gamma, Erf, Lanczos factorial).
 class ExpressionEngine {
   const ExpressionEngine._();
 
+  static const int _maxCacheEntries = 128;
+  static final LinkedHashMap<String, CompiledExpression> _cache =
+      LinkedHashMap<String, CompiledExpression>();
+
   static CompiledExpression compile(String source) {
-    final parser = _ExpressionCompiler(source);
+    final cached = _cache.remove(source);
+    if (cached != null) {
+      _cache[source] = cached;
+      return cached;
+    }
+    final normalized = ExpressionIntelligence.normalize(source);
+    final parser = _ExpressionCompiler(normalized);
     final root = parser.parse();
-    return CompiledExpression._(source, root);
+    final compiled = CompiledExpression._(source, root);
+    if (_cache.length >= _maxCacheEntries) {
+      _cache.remove(_cache.keys.first);
+    }
+    _cache[source] = compiled;
+    return compiled;
   }
 
   /// Compiles an expression with user-defined one-argument functions.
@@ -24,7 +46,12 @@ class ExpressionEngine {
     String source,
     Map<String, String> definitions,
   ) {
-    final parser = _ExpressionCompiler(source, definitions: definitions);
+    final normalized = ExpressionIntelligence.normalize(source);
+    final normalizedDefs = <String, String>{
+      for (final entry in definitions.entries)
+        entry.key.toLowerCase(): ExpressionIntelligence.normalize(entry.value),
+    };
+    final parser = _ExpressionCompiler(normalized, definitions: normalizedDefs);
     final root = parser.parse();
     return CompiledExpression._(source, root);
   }
@@ -32,6 +59,8 @@ class ExpressionEngine {
   static double evaluate(String source, {double x = 0, double y = 0}) {
     return compile(source).evaluate(x: x, y: y);
   }
+
+  static void clearCache() => _cache.clear();
 }
 
 class CompiledExpression {
@@ -73,7 +102,7 @@ class _VariableNode extends _ExpressionNode {
   final String name;
 
   @override
-  double evaluate(double x, double y) => name == 'x' ? x : y;
+  double evaluate(double x, double y) => name == 'y' ? y : x;
 }
 
 class _UnaryNode extends _ExpressionNode {
@@ -108,20 +137,44 @@ class _BinaryNode extends _ExpressionNode {
       case '*':
         return a * b;
       case '/':
-        return b.abs() < 1e-15 ? double.nan : a / b;
+        return b == 0.0 ? double.nan : a / b;
       case '%':
-        return b.abs() < 1e-15 ? double.nan : a % b;
+        return b == 0.0 ? double.nan : a % b;
       case '^':
-        if (a < 0 && b != b.roundToDouble()) {
-          return double.nan;
-        }
-        if (a == 0 && b < 0) {
-          return double.nan;
-        }
-        return math.pow(a, b).toDouble();
+        return _safePow(a, b);
+      case '<':
+        return (a.isFinite && b.isFinite && a < b) ? 1.0 : 0.0;
+      case '>':
+        return (a.isFinite && b.isFinite && a > b) ? 1.0 : 0.0;
+      case '<=':
+        return (a.isFinite && b.isFinite && a <= b) ? 1.0 : 0.0;
+      case '>=':
+        return (a.isFinite && b.isFinite && a >= b) ? 1.0 : 0.0;
+      case '==':
+        return (a.isFinite && b.isFinite && (a - b).abs() <= 1e-12) ? 1.0 : 0.0;
+      case '!=':
+        return (a.isFinite && b.isFinite && (a - b).abs() > 1e-12) ? 1.0 : 0.0;
       default:
         return double.nan;
     }
+  }
+
+  static double _safePow(double a, double b) {
+    if (a == 0) {
+      if (b == 0) return 1.0;
+      if (b < 0) return double.nan;
+      return 0.0;
+    }
+    if (a < 0 && b != b.roundToDouble()) {
+      // Support real odd rational roots such as (-8)^(1/3) = -2.
+      final inv = 1.0 / b;
+      final roundedInv = inv.roundToDouble();
+      if ((inv - roundedInv).abs() < 1e-9 && roundedInv.toInt().isOdd) {
+        return -math.pow(-a, b).toDouble();
+      }
+      return double.nan;
+    }
+    return math.pow(a, b).toDouble();
   }
 }
 
@@ -133,14 +186,21 @@ class _FactorialNode extends _ExpressionNode {
   @override
   double evaluate(double x, double y) {
     final value = operand.evaluate(x, y);
-    if (value < 0 || value > 170 || value != value.floorToDouble()) {
+    if (!value.isFinite || value > 170) {
       return double.nan;
     }
-    var result = 1.0;
-    for (var i = 2; i <= value.toInt(); i++) {
-      result *= i;
+    if (value >= 0 && value == value.floorToDouble()) {
+      var result = 1.0;
+      for (var i = 2; i <= value.toInt(); i++) {
+        result *= i;
+      }
+      return result;
     }
-    return result;
+    // Smooth Gamma extension for non-integer factorials (x! = Γ(x + 1)).
+    if (value < 0 && value == value.floorToDouble()) {
+      return double.nan;
+    }
+    return _mathGamma(value + 1.0);
   }
 }
 
@@ -159,14 +219,75 @@ class _CustomFunctionNode extends _ExpressionNode {
 }
 
 class _FunctionNode extends _ExpressionNode {
-  const _FunctionNode(this.name, this.argument);
+  const _FunctionNode(this.name, this.arguments);
 
   final String name;
-  final _ExpressionNode argument;
+  final List<_ExpressionNode> arguments;
 
   @override
   double evaluate(double x, double y) {
-    final value = argument.evaluate(x, y);
+    if (arguments.isEmpty) return double.nan;
+    final v = arguments[0].evaluate(x, y);
+    if (arguments.length == 1) {
+      return _evalUnary(name, v);
+    }
+    final vals = arguments
+        .map((arg) => arg.evaluate(x, y))
+        .toList(growable: false);
+    if (vals.any((item) => item.isNaN)) return double.nan;
+    switch (name) {
+      case 'min':
+        return vals.reduce(math.min);
+      case 'max':
+        return vals.reduce(math.max);
+      case 'pow':
+        return _BinaryNode._safePow(vals[0], vals[1]);
+      case 'atan2':
+        return math.atan2(vals[0], vals[1]);
+      case 'hypot':
+        final a = vals[0].abs();
+        final b = vals[1].abs();
+        final hi = math.max(a, b);
+        final lo = math.min(a, b);
+        if (hi == 0) return 0.0;
+        final r = lo / hi;
+        return hi * math.sqrt(1.0 + r * r);
+      case 'log':
+        if (vals[0] <= 0 || vals[1] <= 0 || vals[1] == 1) return double.nan;
+        return math.log(vals[0]) / math.log(vals[1]);
+      case 'root':
+        if (vals[1] == 0) return double.nan;
+        return _BinaryNode._safePow(vals[0], 1.0 / vals[1]);
+      case 'mod':
+        return vals[1] == 0 ? double.nan : vals[0] % vals[1];
+      case 'clamp':
+        final lo = math.min(vals[1], vals[2]);
+        final hi = math.max(vals[1], vals[2]);
+        return vals[0].clamp(lo, hi).toDouble();
+      case 'gcd':
+        final a = vals[0].round().abs();
+        final b = vals[1].round().abs();
+        return DartComputation.gcd(BigInt.from(a), BigInt.from(b)).toDouble();
+      case 'lcm':
+        final a = vals[0].round().abs();
+        final b = vals[1].round().abs();
+        return DartComputation.lcm(BigInt.from(a), BigInt.from(b)).toDouble();
+      case 'ncr':
+        final n = vals[0].round();
+        final r = vals[1].round();
+        if (n < 0 || r < 0 || r > n || n > 1000) return double.nan;
+        return DartComputation.combination(n, r).toDouble();
+      case 'npr':
+        final n = vals[0].round();
+        final r = vals[1].round();
+        if (n < 0 || r < 0 || r > n || n > 1000) return double.nan;
+        return DartComputation.permutation(n, r).toDouble();
+      default:
+        return double.nan;
+    }
+  }
+
+  static double _evalUnary(String name, double value) {
     switch (name) {
       case 'sin':
         return math.sin(value);
@@ -174,37 +295,163 @@ class _FunctionNode extends _ExpressionNode {
         return math.cos(value);
       case 'tan':
         return math.tan(value);
+      case 'cot':
+        final t = math.tan(value);
+        return t == 0 ? double.nan : 1.0 / t;
+      case 'sec':
+        final c = math.cos(value);
+        return c == 0 ? double.nan : 1.0 / c;
+      case 'csc':
+        final s = math.sin(value);
+        return s == 0 ? double.nan : 1.0 / s;
       case 'log':
+      case 'log10':
         return value > 0 ? math.log(value) / math.ln10 : double.nan;
+      case 'log2':
+        return value > 0 ? math.log(value) / math.ln2 : double.nan;
+      case 'log1p':
+        return value > -1 ? math.log(1.0 + value) : double.nan;
       case 'ln':
         return value > 0 ? math.log(value) : double.nan;
       case 'sqrt':
         return value >= 0 ? math.sqrt(value) : double.nan;
+      case 'cbrt':
+        if (value == 0) return 0.0;
+        return value < 0
+            ? -math.pow(-value, 1.0 / 3.0).toDouble()
+            : math.pow(value, 1.0 / 3.0).toDouble();
       case 'exp':
         return math.exp(value);
+      case 'exp2':
+        return math.pow(2.0, value).toDouble();
+      case 'expm1':
+        if (value.abs() < 1e-5) {
+          return value + 0.5 * value * value + (value * value * value) / 6.0;
+        }
+        return math.exp(value) - 1.0;
       case 'abs':
         return value.abs();
+      case 'sign':
+        if (value.isNaN) return double.nan;
+        return value > 0 ? 1.0 : (value < 0 ? -1.0 : 0.0);
       case 'floor':
         return value.floorToDouble();
       case 'ceil':
         return value.ceilToDouble();
+      case 'round':
+        return value.roundToDouble();
+      case 'trunc':
+        return value.truncateToDouble();
+      case 'frac':
+        return value - value.truncateToDouble();
+      case 'deg':
+        return value * 180.0 / math.pi;
+      case 'rad':
+        return value * math.pi / 180.0;
       case 'asin':
-        return math.asin(value);
+        return (value >= -1 && value <= 1) ? math.asin(value) : double.nan;
       case 'acos':
-        return math.acos(value);
+        return (value >= -1 && value <= 1) ? math.acos(value) : double.nan;
       case 'atan':
         return math.atan(value);
+      case 'acot':
+        return math.pi / 2 - math.atan(value);
       case 'sinh':
-        return (math.exp(value) - math.exp(-value)) / 2;
+        if (value.abs() < 1e-5) {
+          return value + (value * value * value) / 6.0;
+        }
+        return (math.exp(value) - math.exp(-value)) / 2.0;
       case 'cosh':
-        return (math.exp(value) + math.exp(-value)) / 2;
+        return (math.exp(value) + math.exp(-value)) / 2.0;
       case 'tanh':
-        final positive = math.exp(2 * value);
-        return (positive - 1) / (positive + 1);
+        // Numerically stable tanh avoiding exp(2*x) overflow for |x| > 20.
+        if (value > 20.0) return 1.0;
+        if (value < -20.0) return -1.0;
+        final e2x = math.exp(2.0 * value);
+        return (e2x - 1.0) / (e2x + 1.0);
+      case 'asinh':
+        return value >= 0
+            ? math.log(value + math.sqrt(value * value + 1.0))
+            : -math.log(-value + math.sqrt(value * value + 1.0));
+      case 'acosh':
+        return value >= 1.0
+            ? math.log(value + math.sqrt(value * value - 1.0))
+            : double.nan;
+      case 'atanh':
+        return value.abs() < 1.0
+            ? 0.5 * math.log((1.0 + value) / (1.0 - value))
+            : double.nan;
+      case 'gamma':
+        return _mathGamma(value);
+      case 'lgamma':
+        final g = _mathGamma(value);
+        return g.isFinite && g != 0 ? math.log(g.abs()) : double.nan;
+      case 'erf':
+        return _mathErf(value);
+      case 'erfc':
+        return 1.0 - _mathErf(value);
+      case 'sinc':
+        return value.abs() < 1e-8 ? 1.0 : math.sin(value) / value;
+      case 'sigmoid':
+        if (value >= 0) {
+          final z = math.exp(-value);
+          return 1.0 / (1.0 + z);
+        }
+        final z = math.exp(value);
+        return z / (1.0 + z);
+      case 'step':
+        return value >= 0 ? 1.0 : 0.0;
       default:
         return double.nan;
     }
   }
+}
+
+/// High-precision Lanczos approximation of the Gamma function Γ(z).
+double _mathGamma(double z) {
+  if (!z.isFinite) return double.nan;
+  if (z <= 0 && z == z.floorToDouble()) return double.nan;
+  const p = <double>[
+    676.5203681218851,
+    -1259.1392167224028,
+    771.32342877765313,
+    -176.61502916214059,
+    12.507343278686905,
+    -0.13857109526572012,
+    9.9843695780195716e-6,
+    1.5056327351493116e-7,
+  ];
+  if (z < 0.5) {
+    return math.pi / (math.sin(math.pi * z) * _mathGamma(1.0 - z));
+  }
+  final zn = z - 1.0;
+  var x = 0.99999999999980993;
+  for (var i = 0; i < p.length; i++) {
+    x += p[i] / (zn + i + 1.0);
+  }
+  final t = zn + p.length - 0.5;
+  return math.sqrt(2.0 * math.pi) *
+      math.pow(t, zn + 0.5).toDouble() *
+      math.exp(-t) *
+      x;
+}
+
+/// High-precision Abramowitz-Stegun 7.1.26 approximation of erf(x) (error < 1.5e-7).
+double _mathErf(double x) {
+  if (!x.isFinite) return x.isNaN ? double.nan : (x > 0 ? 1.0 : -1.0);
+  final sign = x < 0 ? -1.0 : 1.0;
+  final ax = x.abs();
+  const a1 = 0.254829592;
+  const a2 = -0.284496736;
+  const a3 = 1.421413741;
+  const a4 = -1.453152027;
+  const a5 = 1.061405429;
+  const p = 0.3275911;
+  final t = 1.0 / (1.0 + p * ax);
+  final y =
+      1.0 -
+      (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * math.exp(-ax * ax);
+  return sign * y;
 }
 
 class _ExpressionCompiler {
@@ -220,12 +467,34 @@ class _ExpressionCompiler {
   int position = 0;
 
   _ExpressionNode parse() {
-    final node = _parseAdditive();
+    final node = _parseComparison();
     _skipSpaces();
     if (position != source.length) {
-      throw FormatException('Unexpected input at position $position.');
+      throw FormatException('第 ${position + 1} 个字符处存在无法识别的输入。');
     }
     return node;
+  }
+
+  _ExpressionNode _parseComparison() {
+    var node = _parseAdditive();
+    while (true) {
+      _skipSpaces();
+      if (_match('<=')) {
+        node = _BinaryNode('<=', node, _parseAdditive());
+      } else if (_match('>=')) {
+        node = _BinaryNode('>=', node, _parseAdditive());
+      } else if (_match('==')) {
+        node = _BinaryNode('==', node, _parseAdditive());
+      } else if (_match('!=')) {
+        node = _BinaryNode('!=', node, _parseAdditive());
+      } else if (_match('<')) {
+        node = _BinaryNode('<', node, _parseAdditive());
+      } else if (_match('>')) {
+        node = _BinaryNode('>', node, _parseAdditive());
+      } else {
+        return node;
+      }
+    }
   }
 
   _ExpressionNode _parseAdditive() {
@@ -282,6 +551,12 @@ class _ExpressionCompiler {
     var node = _parsePrimary();
     while (true) {
       _skipSpaces();
+      // Do not consume `!=` as factorial
+      if (position + 1 < source.length &&
+          source[position] == '!' &&
+          source[position + 1] == '=') {
+        return node;
+      }
       if (!_match('!')) {
         return node;
       }
@@ -292,7 +567,7 @@ class _ExpressionCompiler {
   _ExpressionNode _parsePrimary() {
     _skipSpaces();
     if (_match('(')) {
-      final node = _parseAdditive();
+      final node = _parseComparison();
       _expect(')');
       return node;
     }
@@ -306,26 +581,53 @@ class _ExpressionCompiler {
 
     final identifier = _parseIdentifier();
     if (identifier == null) {
-      throw FormatException('Expected a number at position $position.');
+      throw FormatException('第 ${position + 1} 个字符处缺少数值或变量。');
     }
     switch (identifier) {
       case 'x':
+      case 't':
+      case 'theta':
+        return const _VariableNode('x');
       case 'y':
-        return _VariableNode(identifier);
+        return const _VariableNode('y');
       case 'pi':
         return const _NumberNode(math.pi);
       case 'e':
         return const _NumberNode(math.e);
+      case 'tau':
+        return const _NumberNode(2 * math.pi);
+      case 'phi':
+        return const _NumberNode(1.6180339887498949);
+      case 'ln2':
+        return const _NumberNode(math.ln2);
+      case 'ln10':
+        return const _NumberNode(math.ln10);
+      case 'sqrt2':
+        return const _NumberNode(math.sqrt2);
+      case 'inf':
+        return const _NumberNode(double.infinity);
     }
 
     _skipSpaces();
     _expect('(');
-    final argument = _parseAdditive();
+    final args = <_ExpressionNode>[_parseComparison()];
+    while (true) {
+      _skipSpaces();
+      if (_match(',')) {
+        args.add(_parseComparison());
+      } else {
+        break;
+      }
+    }
     _expect(')');
+
     final customBody = definitions[identifier];
     if (customBody != null) {
+      if (args.length != 1) {
+        throw FormatException('自定义函数 $identifier 仅支持 1 个参数。');
+      }
       if (!_compilingDefinitions.add(identifier)) {
-        throw FormatException('Recursive custom function $identifier.');
+        throw FormatException('自定义函数 $identifier 存在循环递归定义。');
       }
       try {
         final body = _ExpressionCompiler(
@@ -333,33 +635,24 @@ class _ExpressionCompiler {
           definitions: definitions,
           compilingDefinitions: _compilingDefinitions,
         ).parse();
-        return _CustomFunctionNode(identifier, argument, body);
+        return _CustomFunctionNode(identifier, args.first, body);
       } finally {
         _compilingDefinitions.remove(identifier);
       }
     }
-    const functions = <String>{
-      'sin',
-      'cos',
-      'tan',
-      'log',
-      'ln',
-      'sqrt',
-      'exp',
-      'abs',
-      'floor',
-      'ceil',
-      'asin',
-      'acos',
-      'atan',
-      'sinh',
-      'cosh',
-      'tanh',
-    };
-    if (!functions.contains(identifier)) {
-      throw FormatException('Unknown function $identifier.');
+
+    if (!ExpressionIntelligence.knownFunctions.contains(identifier)) {
+      throw FormatException('未知函数 "$identifier"。');
     }
-    return _FunctionNode(identifier, argument);
+    final arity = ExpressionIntelligence.functionArity[identifier] ?? (1, 1);
+    if (args.length < arity.$1 || args.length > arity.$2) {
+      throw FormatException(
+        arity.$1 == arity.$2
+            ? '函数 $identifier 需要 ${arity.$1} 个参数，当前传入 ${args.length} 个。'
+            : '函数 $identifier 需要 ${arity.$1}–${arity.$2} 个参数，当前传入 ${args.length} 个。',
+      );
+    }
+    return _FunctionNode(identifier, args);
   }
 
   double _parseNumber() {
@@ -375,19 +668,22 @@ class _ExpressionCompiler {
     }
     if (position < source.length &&
         (source[position] == 'e' || source[position] == 'E')) {
-      position++;
-      if (position < source.length &&
-          (source[position] == '+' || source[position] == '-')) {
-        position++;
+      var probe = position + 1;
+      if (probe < source.length &&
+          (source[probe] == '+' || source[probe] == '-')) {
+        probe++;
       }
-      while (position < source.length && _isDigit(source[position])) {
-        position++;
+      if (probe < source.length && _isDigit(source[probe])) {
+        position = probe;
+        while (position < source.length && _isDigit(source[position])) {
+          position++;
+        }
       }
     }
     try {
       return double.parse(source.substring(start, position));
     } on FormatException {
-      throw FormatException('Invalid number at position $start.');
+      throw FormatException('第 ${start + 1} 个字符处的数值格式无效。');
     }
   }
 
@@ -428,7 +724,7 @@ class _ExpressionCompiler {
   void _expect(String value) {
     _skipSpaces();
     if (!_match(value)) {
-      throw FormatException('Expected "$value" at position $position.');
+      throw FormatException('第 ${position + 1} 个字符处缺少 "$value"。');
     }
   }
 
@@ -519,7 +815,7 @@ class DartComputation {
       if (exponent.real > 0 && exponent.imaginary == 0) {
         return const ComplexValue(0, 0);
       }
-      throw const FormatException('Zero cannot be raised to this power.');
+      throw const FormatException('0 不能进行该幂次运算。');
     }
     final logarithm = complexLog(value);
     return complexExp(
@@ -542,7 +838,7 @@ class DartComputation {
 
   static ComplexValue complexLog(ComplexValue value) {
     if (value.real == 0 && value.imaginary == 0) {
-      throw const FormatException('Logarithm of zero is undefined.');
+      throw const FormatException('0 的对数无定义。');
     }
     return ComplexValue(math.log(value.magnitude), value.phase);
   }
@@ -605,7 +901,7 @@ class DartComputation {
 
   static Map<BigInt, int> factorInteger(BigInt value) {
     if (value == BigInt.zero) {
-      throw const FormatException('Zero has no finite prime factorization.');
+      throw const FormatException('0 没有有限质因数分解。');
     }
     var remaining = value.abs();
     final factors = <BigInt, int>{};
@@ -625,9 +921,7 @@ class DartComputation {
 
   static BigInt modPow(BigInt base, BigInt exponent, BigInt modulus) {
     if (modulus <= BigInt.zero || exponent < BigInt.zero) {
-      throw const FormatException(
-        'Modulus must be positive and exponent non-negative.',
-      );
+      throw const FormatException('模数必须为正整数，且指数不能为负。');
     }
     var result = BigInt.one % modulus;
     var factor = base % modulus;
@@ -642,7 +936,7 @@ class DartComputation {
 
   static BigInt eulerTotient(BigInt value) {
     if (value <= BigInt.zero) {
-      throw const FormatException('Totient requires a positive integer.');
+      throw const FormatException('欧拉函数要求输入正整数。');
     }
     var result = value;
     for (final prime in factorInteger(value).keys) {
@@ -653,9 +947,7 @@ class DartComputation {
 
   static BigInt fibonacci(int index) {
     if (index < 0 || index > 100000) {
-      throw const FormatException(
-        'Fibonacci index must be between 0 and 100000.',
-      );
+      throw const FormatException('斐波那契序号必须在 0 到 100000 之间。');
     }
     var a = BigInt.zero;
     var b = BigInt.one;
@@ -669,7 +961,7 @@ class DartComputation {
 
   static int bitwise(String operation, int left, int right, int width) {
     if (![8, 16, 32].contains(width)) {
-      throw const FormatException('Bit width must be 8, 16 or 32.');
+      throw const FormatException('位宽必须为 8、16 或 32 位。');
     }
     final mask = width == 32 ? 0xffffffff : (1 << width) - 1;
     final a = left & mask;
@@ -681,7 +973,7 @@ class DartComputation {
       'not' => ~a,
       'shl' => a << (right & (width - 1)),
       'shr' => a >> (right & (width - 1)),
-      _ => throw const FormatException('Unknown bitwise operation.'),
+      _ => throw const FormatException('未知的位运算类型。'),
     };
     return value & mask;
   }
@@ -693,19 +985,35 @@ class DartComputation {
     bool second = false,
   }) {
     final function = ExpressionEngine.compile(expression);
-    final h = step ?? 1e-6 * (x.abs() + 1);
+    final scale = x.abs() + 1.0;
+    final h = step ?? (second ? 1e-4 * scale : 1e-5 * scale);
     if (h == 0 || !h.isFinite) {
       return null;
     }
-    final center = function.evaluate(x: x);
-    final plus = function.evaluate(x: x + h);
-    final minus = function.evaluate(x: x - h);
-    if (![center, plus, minus].every((value) => value.isFinite)) {
-      return null;
+    if (!second) {
+      // 4th-order Richardson extrapolation on central differences
+      final p1 = function.evaluate(x: x + h);
+      final m1 = function.evaluate(x: x - h);
+      if (!p1.isFinite || !m1.isFinite) return null;
+      final d1 = (p1 - m1) / (2 * h);
+      final h2 = h * 0.5;
+      final p2 = function.evaluate(x: x + h2);
+      final m2 = function.evaluate(x: x - h2);
+      if (!p2.isFinite || !m2.isFinite) return d1;
+      final d2 = (p2 - m2) / (2 * h2);
+      return (4 * d2 - d1) / 3;
     }
-    return second
-        ? (plus - (2 * center) + minus) / (h * h)
-        : (plus - minus) / (2 * h);
+    final center = function.evaluate(x: x);
+    final p1 = function.evaluate(x: x + h);
+    final m1 = function.evaluate(x: x - h);
+    if (!center.isFinite || !p1.isFinite || !m1.isFinite) return null;
+    final d1 = (p1 - (2 * center) + m1) / (h * h);
+    final h2 = h * 0.5;
+    final p2 = function.evaluate(x: x + h2);
+    final m2 = function.evaluate(x: x - h2);
+    if (!p2.isFinite || !m2.isFinite) return d1;
+    final d2 = (p2 - (2 * center) + m2) / (h2 * h2);
+    return (4 * d2 - d1) / 3;
   }
 
   static double? integrate(
@@ -721,7 +1029,8 @@ class DartComputation {
       return 0;
     }
     if (a > b) {
-      return null;
+      final reversed = integrate(expression, b, a, tolerance: tolerance);
+      return reversed == null ? null : -reversed;
     }
     final function = ExpressionEngine.compile(expression);
     double value(double x) => function.evaluate(x: x);
@@ -1604,7 +1913,7 @@ class DartComputation {
     if (left.isEmpty || right.isEmpty) return const <double>[];
     if (left.any((value) => !value.isFinite) ||
         right.any((value) => !value.isFinite)) {
-      throw const FormatException('Convolution inputs must be finite.');
+      throw const FormatException('卷积输入必须为有限数值。');
     }
     final result = List<double>.filled(left.length + right.length - 1, 0);
     for (var i = 0; i < left.length; i++) {
@@ -1841,7 +2150,7 @@ class DartComputation {
           transformedX.add(math.log(x));
           transformedY.add(y);
         default:
-          throw const FormatException('Unknown regression model.');
+          throw const FormatException('未知的回归模型。');
       }
     }
     if (transformedX.length < 2) {
@@ -2256,7 +2565,7 @@ class DartComputation {
 
   static BigInt combination(int n, int k) {
     if (n < 0 || k < 0 || k > n) {
-      throw const FormatException('Choose n and r with 0 ≤ r ≤ n.');
+      throw const FormatException('请确保 0 ≤ r ≤ n。');
     }
     final reduced = math.min(k, n - k).toInt();
     var result = BigInt.one;
@@ -2268,7 +2577,7 @@ class DartComputation {
 
   static BigInt permutation(int n, int k) {
     if (n < 0 || k < 0 || k > n) {
-      throw const FormatException('Choose n and r with 0 ≤ r ≤ n.');
+      throw const FormatException('请确保 0 ≤ r ≤ n。');
     }
     var result = BigInt.one;
     for (var index = 0; index < k; index++) {
@@ -2291,7 +2600,7 @@ class DartComputation {
     _checkProbability(eventB, 'P(B)');
     _checkProbability(intersection, 'P(A and B)');
     if (intersection > math.min(eventA, eventB)) {
-      throw const FormatException('The intersection exceeds an event.');
+      throw const FormatException('交集概率不能大于单个事件概率。');
     }
     return eventA + eventB - intersection;
   }
@@ -2319,11 +2628,11 @@ class DartComputation {
     _checkProbability(likelihood, 'Likelihood');
     _checkProbability(evidence, 'Evidence');
     if (evidence == 0) {
-      throw const FormatException('Evidence must be positive.');
+      throw const FormatException('证据概率 P(B) 必须大于 0。');
     }
     final posterior = prior * likelihood / evidence;
     if (!posterior.isFinite || posterior < 0 || posterior > 1) {
-      throw const FormatException('The inputs produce an invalid posterior.');
+      throw const FormatException('输入参数无法产生有效的后验概率。');
     }
     return posterior;
   }
@@ -2334,7 +2643,7 @@ class DartComputation {
     required double p,
   }) {
     if (n < 0 || k < 0 || k > n || !p.isFinite || p < 0 || p > 1) {
-      throw const FormatException('Binomial inputs are invalid.');
+      throw const FormatException('二项分布参数无效。');
     }
     if ((p == 0 && k > 0) || (p == 1 && k < n)) return 0;
     if (p == 0) return 1;
@@ -2346,21 +2655,21 @@ class DartComputation {
 
   static double binomialMean(int n, double p) {
     if (n < 0 || !p.isFinite || p < 0 || p > 1) {
-      throw const FormatException('Binomial inputs are invalid.');
+      throw const FormatException('二项分布参数无效。');
     }
     return n * p;
   }
 
   static double binomialVariance(int n, double p) {
     if (n < 0 || !p.isFinite || p < 0 || p > 1) {
-      throw const FormatException('Binomial inputs are invalid.');
+      throw const FormatException('二项分布参数无效。');
     }
     return n * p * (1 - p);
   }
 
   static void _checkProbability(double value, String label) {
     if (!value.isFinite || value < 0 || value > 1) {
-      throw FormatException('$label must be between 0 and 1.');
+      throw FormatException('$label 必须在 0 到 1 之间。');
     }
   }
 
@@ -2369,7 +2678,7 @@ class DartComputation {
   static DateTime parseCalendarDate(String value) {
     final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value.trim());
     if (match == null) {
-      throw const FormatException('Use the date format YYYY-MM-DD.');
+      throw const FormatException('请使用 YYYY-MM-DD 日期格式。');
     }
     final date = DateTime.utc(
       int.parse(match.group(1)!),
@@ -2379,7 +2688,7 @@ class DartComputation {
     if (date.year != int.parse(match.group(1)!) ||
         date.month != int.parse(match.group(2)!) ||
         date.day != int.parse(match.group(3)!)) {
-      throw const FormatException('The calendar date is invalid.');
+      throw const FormatException('输入的日期无效。');
     }
     return date;
   }
@@ -2413,7 +2722,7 @@ class DartComputation {
         principal < 0 ||
         annualRate < 0 ||
         periods < 1) {
-      throw const FormatException('Principal, rate and periods are invalid.');
+      throw const FormatException('本金、利率或期数参数无效。');
     }
     final rate = annualRate / 12;
     if (rate == 0) return principal / periods;
@@ -2433,7 +2742,7 @@ class DartComputation {
         compoundsPerYear < 1 ||
         years < 0 ||
         1 + annualRate / compoundsPerYear <= 0) {
-      throw const FormatException('Compound-interest inputs are invalid.');
+      throw const FormatException('复利计算参数无效。');
     }
     return (principal *
             math.pow(
@@ -2499,7 +2808,7 @@ class DartComputation {
         year < 1 ||
         year > years ||
         cost < salvage) {
-      throw const FormatException('Depreciation inputs are invalid.');
+      throw const FormatException('折旧计算参数无效。');
     }
     return math.max(0, (cost - salvage) / years).toDouble();
   }
@@ -2516,7 +2825,7 @@ class DartComputation {
         periods < 1 ||
         faceValue < 0 ||
         1 + marketRate <= 0) {
-      throw const FormatException('Bond inputs are invalid.');
+      throw const FormatException('债券计算参数无效。');
     }
     final coupon = faceValue * couponRate;
     if (marketRate == 0) return faceValue + coupon * periods;
@@ -2539,7 +2848,7 @@ class DartComputation {
         monthlyContribution < 0 ||
         years < 0 ||
         annualRate / 12 <= -1) {
-      throw const FormatException('Retirement inputs are invalid.');
+      throw const FormatException('退休储蓄计算参数无效。');
     }
     final months = (years * 12).round();
     final monthlyRate = annualRate / 12;
@@ -2560,11 +2869,11 @@ class DartComputation {
 
   static String convertBase(String input, int fromBase, int toBase) {
     if (fromBase < 2 || fromBase > 36 || toBase < 2 || toBase > 36) {
-      throw const FormatException('Base must be between 2 and 36.');
+      throw const FormatException('进制必须在 2 到 36 之间。');
     }
     final normalized = input.trim();
     if (normalized.isEmpty) {
-      throw const FormatException('Enter a number to convert.');
+      throw const FormatException('请输入需要转换的数值。');
     }
     final negative = normalized.startsWith('-');
     final digits = negative || normalized.startsWith('+')
@@ -2572,7 +2881,7 @@ class DartComputation {
         : normalized;
     final value = BigInt.tryParse(digits, radix: fromBase);
     if (value == null) {
-      throw const FormatException('Invalid digits for the source base.');
+      throw const FormatException('输入包含超出源进制范围的字符。');
     }
     final output = value.toRadixString(toBase).toUpperCase();
     return negative ? '-$output' : output;
@@ -2590,34 +2899,90 @@ class DartComputation {
         'km': 1000,
         'cm': .01,
         'mm': .001,
+        'μm': 1e-6,
+        'nm': 1e-9,
         'in': .0254,
         'ft': .3048,
+        'yd': .9144,
+        'mi': 1609.344,
       },
       'Weight': <String, double>{
         'kg': 1,
         'g': .001,
+        'mg': 1e-6,
+        't': 1000,
         'lb': .45359237,
         'oz': .028349523125,
       },
-      'Time': <String, double>{'s': 1, 'min': 60, 'h': 3600, 'day': 86400},
+      'Time': <String, double>{
+        'ms': .001,
+        's': 1,
+        'min': 60,
+        'h': 3600,
+        'day': 86400,
+        'week': 604800,
+      },
       'Data': <String, double>{
         'B': 1,
         'KB': 1024,
         'MB': 1048576,
         'GB': 1073741824,
+        'TB': 1099511627776,
       },
       'Speed': <String, double>{
         'm/s': 1,
         'km/h': .2777777777777778,
         'mph': .44704,
+        'knot': .5144444444444445,
       },
-      'Angle': <String, double>{'rad': 1, 'deg': .017453292519943295},
-      'Area': <String, double>{'m²': 1, 'km²': 1000000, 'ft²': .09290304},
+      'Angle': <String, double>{
+        'rad': 1,
+        'deg': .017453292519943295,
+        'grad': .015707963267948967,
+      },
+      'Area': <String, double>{
+        'm²': 1,
+        'km²': 1000000,
+        'cm²': .0001,
+        'ha': 10000,
+        'ft²': .09290304,
+        'acre': 4046.8564224,
+      },
       'Volume': <String, double>{
         'L': 1,
         'mL': .001,
         'm³': 1000,
+        'cm³': .001,
         'gal': 3.785411784,
+      },
+      'Pressure': <String, double>{
+        'Pa': 1,
+        'kPa': 1000,
+        'MPa': 1000000,
+        'bar': 100000,
+        'atm': 101325,
+        'psi': 6894.757293168,
+        'mmHg': 133.322387415,
+      },
+      'Energy': <String, double>{
+        'J': 1,
+        'kJ': 1000,
+        'cal': 4.184,
+        'kcal': 4184,
+        'kWh': 3600000,
+        'eV': 1.602176634e-19,
+      },
+      'Power': <String, double>{
+        'W': 1,
+        'kW': 1000,
+        'MW': 1000000,
+        'hp': 745.6998715822702,
+      },
+      'Frequency': <String, double>{
+        'Hz': 1,
+        'kHz': 1000,
+        'MHz': 1000000,
+        'GHz': 1000000000,
       },
     };
     if (category == 'Temperature') {
@@ -2625,20 +2990,20 @@ class DartComputation {
         '°C' => value,
         '°F' => (value - 32) * 5 / 9,
         'K' => value - 273.15,
-        _ => throw const FormatException('Unknown temperature unit.'),
+        _ => throw const FormatException('未知的温度单位。'),
       };
       return switch (to) {
         '°C' => celsius,
         '°F' => celsius * 9 / 5 + 32,
         'K' => celsius + 273.15,
-        _ => throw const FormatException('Unknown temperature unit.'),
+        _ => throw const FormatException('未知的温度单位。'),
       };
     }
     final categoryFactors = factors[category];
     final fromFactor = categoryFactors?[from];
     final toFactor = categoryFactors?[to];
     if (fromFactor == null || toFactor == null) {
-      throw const FormatException('Unknown unit.');
+      throw const FormatException('未知的物理单位。');
     }
     return value * fromFactor / toFactor;
   }
@@ -2646,20 +3011,20 @@ class DartComputation {
   static CalcMatrix parseMatrix(String input) {
     final normalized = input.trim();
     if (normalized.isEmpty) {
-      throw const FormatException('Enter a non-empty matrix.');
+      throw const FormatException('请输入非空矩阵。');
     }
     final rows = <List<double>>[];
     for (final rawRow in normalized.split(';')) {
       final rowText = rawRow.trim();
       if (rowText.isEmpty) {
-        throw const FormatException('Matrix rows cannot be empty.');
+        throw const FormatException('矩阵行不能为空。');
       }
       final cells = rowText.split(RegExp(r'[,\s]+'));
       final row = <double>[];
       for (final cell in cells) {
         final value = double.tryParse(cell);
         if (value == null || !value.isFinite) {
-          throw const FormatException('Matrix entries must be finite numbers.');
+          throw const FormatException('矩阵元素必须为有限数字。');
         }
         row.add(value);
       }
@@ -2668,10 +3033,10 @@ class DartComputation {
     if (rows.isEmpty ||
         rows.first.isEmpty ||
         rows.any((row) => row.length != rows.first.length)) {
-      throw const FormatException('Matrix rows must have equal columns.');
+      throw const FormatException('矩阵每一行的列数必须相同。');
     }
     if (rows.length > 256 || rows.first.length > 256) {
-      throw const FormatException('Matrix dimensions are limited to 256.');
+      throw const FormatException('矩阵维度上限为 256。');
     }
     return CalcMatrix(
       rows.map((row) => row.toList(growable: false)).toList(growable: false),
@@ -2680,7 +3045,7 @@ class DartComputation {
 
   static CalcMatrix matrixMultiply(CalcMatrix left, CalcMatrix right) {
     if (left.columnCount != right.rowCount) {
-      throw const FormatException('Matrix dimensions do not match.');
+      throw const FormatException('矩阵维度不匹配。');
     }
     return CalcMatrix(
       List<List<double>>.generate(
@@ -2699,7 +3064,7 @@ class DartComputation {
 
   static double matrixDeterminant(CalcMatrix matrix) {
     if (matrix.rowCount != matrix.columnCount || matrix.rowCount == 0) {
-      throw const FormatException('Determinant requires a square matrix.');
+      throw const FormatException('行列式仅支持方阵。');
     }
     final a = matrix.rows.map((row) => row.toList()).toList();
     var determinant = 1.0;
@@ -2733,7 +3098,7 @@ class DartComputation {
 
   static CalcMatrix matrixInverse(CalcMatrix matrix) {
     if (matrix.rowCount != matrix.columnCount || matrix.rowCount == 0) {
-      throw const FormatException('Inverse requires a square matrix.');
+      throw const FormatException('求逆仅支持方阵。');
     }
     final size = matrix.rowCount;
     final augmented = List<List<double>>.generate(
@@ -2751,7 +3116,7 @@ class DartComputation {
         }
       }
       if (augmented[pivot][column].abs() < 1e-14) {
-        throw const FormatException('Matrix is singular.');
+        throw const FormatException('矩阵奇异（不可逆）。');
       }
       final row = augmented[pivot];
       augmented[pivot] = augmented[column];
@@ -2784,7 +3149,7 @@ class DartComputation {
   }) {
     if (left.rowCount != right.rowCount ||
         left.columnCount != right.columnCount) {
-      throw const FormatException('Matrix dimensions do not match.');
+      throw const FormatException('矩阵维度不匹配。');
     }
     return CalcMatrix(
       List<List<double>>.generate(
@@ -2875,7 +3240,7 @@ class DartComputation {
         continue;
       }
       if (cells.length != 3) {
-        throw const FormatException('Sparse entries use row,column,value.');
+        throw const FormatException('稀疏矩阵条目格式应为 行,列,值。');
       }
       final row = int.tryParse(cells[0]);
       final column = int.tryParse(cells[1]);
@@ -2888,7 +3253,7 @@ class DartComputation {
           row >= rows ||
           column < 0 ||
           column >= columns) {
-        throw const FormatException('Sparse entry is outside the matrix.');
+        throw const FormatException('稀疏矩阵条目索引越界。');
       }
       entries.add(SparseEntry(row, column, value));
     }

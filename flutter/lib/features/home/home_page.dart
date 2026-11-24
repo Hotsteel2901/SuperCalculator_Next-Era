@@ -4,7 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/design_tokens.dart';
 import '../../app/theme/monet.dart';
+import '../../core/compute/computation.dart';
+import '../../core/compute/expression_intelligence.dart';
 import '../../core/history/history_repository.dart';
+import '../plotting/calculator_controller.dart';
+import '../plotting/quick_input_panel.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/settings_labels.dart';
 import '../../core/ui/expressive/expressive_widgets.dart';
@@ -62,6 +66,8 @@ class HomePage extends ConsumerWidget {
           sliver: SliverList(
             delegate: SliverChildListDelegate(<Widget>[
               const StaggeredEntry(index: 0, child: _HeroCard()),
+              const SizedBox(height: 14),
+              const StaggeredEntry(index: 1, child: _QuickCalcCard()),
               const SizedBox(height: 14),
               StaggeredEntry(
                 index: 1,
@@ -666,4 +672,180 @@ class _FeatureCardData {
   final IconData icon;
   final String path;
   final Color color;
+}
+
+
+/// Instant smart scientific calculator embedded right on the Home dashboard:
+/// supports high-precision decimals (`0.1 + 0.2 = 0.3`), implicit
+/// multiplication, exact fraction/π recognition, real-time error correction,
+/// and one-tap jump to the plotting workbench.
+class _QuickCalcCard extends ConsumerStatefulWidget {
+  const _QuickCalcCard();
+
+  @override
+  ConsumerState<_QuickCalcCard> createState() => _QuickCalcCardState();
+}
+
+class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _sendToPlot() {
+    final expr = _controller.text.trim();
+    if (expr.isEmpty) return;
+    final calc = ref.read(calculatorControllerProvider.notifier);
+    calc.setMode('function');
+    calc.setExpression(expr);
+    context.go('/plotting');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
+    return FeatureCard(
+      title: nextEraText(
+        context,
+        'Quick smart calculator',
+        '智能速算（高精度 · 自动纠错）',
+      ),
+      icon: Icons.bolt_rounded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          TextField(
+            controller: _controller,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.done,
+            autocorrect: false,
+            enableSuggestions: true,
+            smartDashesType: SmartDashesType.disabled,
+            smartQuotesType: SmartQuotesType.disabled,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 16),
+            decoration: InputDecoration(
+              hintText: nextEraText(
+                context,
+                'Try 0.1 + 0.2, 2sin(pi/6), sqrt(2)^2 or (3+5)*2',
+                '输入算式即刻求解（如 0.1+0.2、2sin(π/6)、5!、ncr(10,3)）',
+              ),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  IconButton(
+                    tooltip: nextEraText(context, 'Quick input', '快捷输入面板'),
+                    onPressed: () => QuickInputPanel.show(
+                      context: context,
+                      target: _controller,
+                      onChanged: (_) {},
+                      onSubmit: _sendToPlot,
+                      layout: ref.read(appSettingsProvider).quickPanelLayout,
+                    ),
+                    icon: const Icon(Icons.dialpad_rounded),
+                  ),
+                  IconButton(
+                    tooltip: nextEraText(context, 'Plot expression', '发送到绘图'),
+                    onPressed: _sendToPlot,
+                    icon: const Icon(Icons.show_chart_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _controller,
+            builder: (context, value, _) {
+              final text = value.text.trim();
+              if (text.isEmpty) return const SizedBox.shrink();
+
+              final exactDecimal = HighPrecisionDecimal.tryEvaluateExact(text);
+              final analysis = ExpressionIntelligence.analyze(text);
+
+              String? resultLine;
+              if (exactDecimal != null) {
+                final numVal = double.tryParse(exactDecimal);
+                final sym = numVal == null
+                    ? null
+                    : ExpressionIntelligence.recognizeExactForm(numVal);
+                resultLine = sym == null
+                    ? '= $exactDecimal'
+                    : '= $exactDecimal  (分数: $sym)';
+              } else if (analysis.isValid && analysis.previewValue != null) {
+                final formatted = formatNumber(
+                  analysis.previewValue!,
+                  precision: 12,
+                );
+                resultLine = analysis.exactSymbolicPreview == null
+                    ? '= $formatted'
+                    : '= $formatted  (≈ ${analysis.exactSymbolicPreview})';
+              }
+
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    if (resultLine != null)
+                      ResultCard(
+                        label: exactDecimal != null
+                            ? nextEraText(context, 'Exact decimal', '高精度精确值')
+                            : nextEraText(context, 'Result', '计算结果'),
+                        value: resultLine,
+                        onCopy: () => copyToClipboard(
+                          context,
+                          resultLine!.replaceFirst('= ', ''),
+                        ),
+                      )
+                    else if (!analysis.isValid &&
+                        analysis.errorMessage(isZh) != null)
+                      Text(
+                        analysis.errorMessage(isZh)!,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: scheme.error,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    if (analysis.suggestions.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: <Widget>[
+                          for (final fix in analysis.suggestions.take(3))
+                            ActionChip(
+                              avatar: Icon(
+                                Icons.auto_fix_high_rounded,
+                                size: 15,
+                                color: scheme.onTertiaryContainer,
+                              ),
+                              label: Text(fix.title(isZh)),
+                              backgroundColor: scheme.tertiaryContainer,
+                              onPressed: fix.fixedExpression.isNotEmpty
+                                  ? () {
+                                      _controller.value = TextEditingValue(
+                                        text: fix.fixedExpression,
+                                        selection: TextSelection.collapsed(
+                                          offset: fix.fixedExpression.length,
+                                        ),
+                                      );
+                                    }
+                                  : null,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }

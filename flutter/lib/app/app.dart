@@ -108,7 +108,7 @@ class _SuperCalculatorAppState extends ConsumerState<SuperCalculatorApp>
     final (light, dark) = _themesFor(settings, dynamicSeed, reduceMotion);
 
     return MaterialApp.router(
-      title: 'SuperCalculator - Next Era',
+      onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: light,
       darkTheme: dark,
       themeMode: settings.themeMode.themeMode,

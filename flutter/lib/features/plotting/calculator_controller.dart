@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/backend/calc_backend.dart';
 import '../../core/backend/providers.dart';
+import '../../core/compute/computation.dart';
+import '../../core/compute/expression_intelligence.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/plot/adaptive_sampling.dart';
 import '../../core/plot/marching_squares.dart';
@@ -194,45 +196,9 @@ class CalculatorController extends Notifier<CalculatorState> {
     final source =
         '${expression ?? state.expression} ${secondary ?? state.secondaryExpression}';
     final known = <String>{
-      'x',
-      'y',
-      't',
-      'theta',
-      'pi',
-      'e',
-      'sin',
-      'cos',
-      'tan',
-      'asin',
-      'acos',
-      'atan',
-      'atan2',
-      'sinh',
-      'cosh',
-      'tanh',
-      'asinh',
-      'acosh',
-      'atanh',
-      'sqrt',
-      'cbrt',
-      'abs',
-      'exp',
-      'ln',
-      'log',
-      'log10',
-      'log2',
-      'floor',
-      'ceil',
-      'round',
-      'sign',
-      'min',
-      'max',
-      'mod',
-      'pow',
-      'gamma',
-      'erf',
-      'ncr',
-      'npr',
+      ...ExpressionIntelligence.knownVariables,
+      ...ExpressionIntelligence.knownConstants,
+      ...ExpressionIntelligence.knownFunctions,
     };
     final names = <String>{};
     for (final match in RegExp(r'[A-Za-z_][A-Za-z0-9_]*').allMatches(source)) {
@@ -257,6 +223,30 @@ class CalculatorController extends Notifier<CalculatorState> {
     return result;
   }
 
+  String _prepareForMode(String raw, String mode) {
+    var text = ExpressionIntelligence.normalizeUnicode(raw.trim());
+    if (mode == 'function' || mode == 'multi') {
+      final prefix = RegExp(
+        r'^(?:y|f\s*\(\s*x\s*\))\s*=\s*(.+)$',
+        caseSensitive: false,
+      ).firstMatch(text);
+      if (prefix != null) text = prefix.group(1)!.trim();
+    } else if (mode == 'implicit' &&
+        text.contains('=') &&
+        !text.contains('==') &&
+        !text.contains('<=') &&
+        !text.contains('>=') &&
+        !text.contains('!=')) {
+      final parts = text.split('=');
+      if (parts.length == 2 &&
+          parts[0].trim().isNotEmpty &&
+          parts[1].trim().isNotEmpty) {
+        text = '(${parts[0].trim()}) - (${parts[1].trim()})';
+      }
+    }
+    return ExpressionIntelligence.insertImplicitMultiplication(text);
+  }
+
   String _withPlotVariable(String expression) {
     return expression.replaceAll(RegExp(r'\b(?:t|theta)\b'), 'x');
   }
@@ -268,7 +258,7 @@ class CalculatorController extends Notifier<CalculatorState> {
   void setParameterRange(double start, double end) {
     if (!start.isFinite || !end.isFinite || start >= end) {
       state = state.copyWith(
-        error: 'The parameter range must be finite and increasing.',
+        error: '参数范围必须为有限数值，且终点大于起点。',
       );
       return;
     }
@@ -342,26 +332,34 @@ class CalculatorController extends Notifier<CalculatorState> {
     final mode = state.mode;
     final rawExpression = state.expression.trim();
     final rawSecondary = state.secondaryExpression.trim();
-    final parameterizedExpression = _withParameters(rawExpression);
-    final parameterizedSecondary = _withParameters(rawSecondary);
+    final normalizedPrimary = _prepareForMode(rawExpression, mode);
+    final normalizedSecondary = ExpressionIntelligence.normalize(rawSecondary);
+    final parameterizedExpression = _withParameters(normalizedPrimary);
+    final parameterizedSecondary = _withParameters(normalizedSecondary);
     final expression = mode == 'parametric' || mode == 'polar'
         ? _withPlotVariable(parameterizedExpression)
         : parameterizedExpression;
     final secondary = mode == 'parametric'
         ? _withPlotVariable(parameterizedSecondary)
         : parameterizedSecondary;
-    final parsedX = double.tryParse(state.xText.trim());
+    double? parsedX = double.tryParse(state.xText.trim());
+    if (parsedX == null && state.xText.trim().isNotEmpty) {
+      try {
+        final ev = ExpressionEngine.evaluate(state.xText.trim());
+        if (ev.isFinite) parsedX = ev;
+      } catch (_) {}
+    }
     final x = parsedX ?? 0;
     if (rawExpression.isEmpty) {
       state = state.copyWith(
-        error: 'Expression cannot be empty.',
+        error: '表达式不能为空。',
         clearValue: true,
       );
       return;
     }
     if (mode == 'function' && (parsedX == null || !parsedX.isFinite)) {
       state = state.copyWith(
-        error: 'The x argument must be a finite number.',
+        error: 'x 值必须是有效的有限数值（支持输入如 pi/2）。',
         clearValue: true,
       );
       return;
@@ -440,7 +438,7 @@ class CalculatorController extends Notifier<CalculatorState> {
         error: sampled.isEmpty
             ? (rawExpression.isEmpty
                   ? null
-                  : 'The plot could not be evaluated in the visible range.')
+                  : '在当前可视范围内无法计算该曲线，请检查表达式或缩放视图。')
             : null,
         sampleCount: _finiteCount(sampled.points),
         sampleBudget: settings.plotResolution.maximumSamples,
@@ -450,8 +448,8 @@ class CalculatorController extends Notifier<CalculatorState> {
         _recordHistory(
           expression: '$mode: $rawExpression',
           result: sampled.contours.isNotEmpty
-              ? '${sampled.contours.length} contour levels'
-              : '${_finiteCount(sampled.points)} plotted points',
+              ? '${sampled.contours.length} 条等值线'
+              : '${_finiteCount(sampled.points)} 个采样点',
           backend: backend.name,
         );
       }
@@ -466,7 +464,7 @@ class CalculatorController extends Notifier<CalculatorState> {
       if (!ref.mounted) return;
       state = state.copyWith(
         isCalculating: false,
-        error: 'The expression could not be evaluated.',
+        error: '无法计算该表达式，请检查语法或括号匹配。',
         clearValue: true,
       );
     }
@@ -792,7 +790,7 @@ class CalculatorController extends Notifier<CalculatorState> {
     final expression = _withParameters(state.expression.trim());
     if (state.mode != 'multi') {
       state = state.copyWith(
-        error: 'Choose multi-curve mode to query intersections.',
+        error: '请切换到“多曲线”模式后再查找交点。',
       );
       return;
     }

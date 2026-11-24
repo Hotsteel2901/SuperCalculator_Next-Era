@@ -10,7 +10,7 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appTitle => 'SuperCalculator - Next Era';
+  String get appTitle => '超级计算器 · 新纪元';
 
   @override
   String get home => '首页';
@@ -59,7 +59,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get openPlotter => '打开绘图工作台';
 
   @override
-  String get migrationStatus => 'Next Era v6.0.0';
+  String get migrationStatus => '新纪元 v6.1.0';
 
   @override
   String get expression => '表达式';
@@ -119,7 +119,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get version => '6.0.0';
+  String get version => '6.1.0';
 
   @override
   String plotPoints(Object count) {

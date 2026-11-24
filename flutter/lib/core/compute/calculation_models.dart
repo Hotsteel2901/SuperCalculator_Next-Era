@@ -173,7 +173,7 @@ class ComplexValue {
     final denominator =
         other.real * other.real + other.imaginary * other.imaginary;
     if (denominator == 0 || !denominator.isFinite) {
-      throw const FormatException('Cannot divide by zero complex value.');
+      throw const FormatException('复数除法中除数不能为零。');
     }
     return ComplexValue(
       (real * other.real + imaginary * other.imaginary) / denominator,

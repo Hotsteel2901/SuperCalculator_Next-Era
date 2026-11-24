@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/design_tokens.dart';
+import '../compute/computation.dart';
 import '../plot/plot_point.dart';
 import 'expressive/expressive_widgets.dart';
 import 'expressive/motion.dart';
@@ -15,17 +16,16 @@ String nextEraText(BuildContext context, String english, String chinese) {
 }
 
 double? parseMathNumber(String text) {
-  final normalized = text.trim().toLowerCase();
-  if (normalized == 'pi') {
-    return 3.141592653589793;
+  final normalized = text.trim();
+  if (normalized.isEmpty) return null;
+  final direct = double.tryParse(normalized);
+  if (direct != null && direct.isFinite) return direct;
+  try {
+    final evaluated = ExpressionEngine.evaluate(normalized);
+    return evaluated.isFinite ? evaluated : null;
+  } catch (_) {
+    return null;
   }
-  if (normalized == '-pi') {
-    return -3.141592653589793;
-  }
-  if (normalized == 'e') {
-    return 2.718281828459045;
-  }
-  return double.tryParse(normalized);
 }
 
 /// Shared page scaffold for the tool pages.
@@ -108,7 +108,12 @@ class FeaturePageFrame extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 14),
                   child: Icon(icon, size: 20, color: scheme.primary),
                 ),
-              child,
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1320),
+                  child: child,
+                ),
+              ),
             ]),
           ),
         ),

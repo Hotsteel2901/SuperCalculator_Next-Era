@@ -180,7 +180,7 @@ class AppSettings {
     this.quickPanelLayout = QuickPanelLayout.automatic,
     this.startPage = StartPage.home,
     this.numberPrecision = NumberPrecision.auto,
-    this.locale = AppLocale.system,
+    this.locale = AppLocale.simplifiedChinese,
   });
 
   /// Whether the theme follows the system, is always light, or always dark.

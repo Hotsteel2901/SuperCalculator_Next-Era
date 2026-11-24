@@ -240,7 +240,7 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
       final signal = values.cast<double>().toList(growable: false);
       final kernelValues = kernel.whereType<double>().toList(growable: false);
       if (kernelValues.isEmpty) {
-        throw const FormatException('Enter at least one kernel value.');
+        throw const FormatException('请至少输入一个卷积核数值。');
       }
       final result = await backend.convolution(signal, kernelValues);
       if (!mounted) return;

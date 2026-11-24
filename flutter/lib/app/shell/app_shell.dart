@@ -560,7 +560,7 @@ class _ExpressiveSidebarState extends State<_ExpressiveSidebar> {
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                         Text(
-                          nextEraText(context, 'Next Era', 'Next Era'),
+                          nextEraText(context, 'Next Era', '超级计算器 · 新纪元'),
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(
                                 color: scheme.onSurfaceVariant,

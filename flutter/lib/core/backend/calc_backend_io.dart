@@ -759,7 +759,7 @@ class FfiCalcBackend implements CalcBackend {
       'log' => DartComputation.complexLog(left),
       'sqrt' => DartComputation.complexSqrt(left),
       'conjugate' => left.conjugate(),
-      _ => throw const FormatException('Unknown complex operation.'),
+      _ => throw const FormatException('未知的复数运算类型。'),
     };
   }
 

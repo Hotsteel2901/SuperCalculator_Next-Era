@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/design_tokens.dart';
 import '../../app/theme/squircle_border.dart';
+import '../../core/compute/expression_intelligence.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/ui/expressive/expressive_widgets.dart';
@@ -14,21 +15,30 @@ import '../../core/ui/expressive/motion.dart';
 import '../../core/ui/feature_widgets.dart';
 import 'symbol_catalog.dart';
 
-/// Rebuilt quick input surface for plotting expressions.
+/// Ultra-responsive, always-editable quick input surface for mathematical
+/// expressions.
 ///
-/// Design goals:
-///  * the editor stays the source of truth, so caret, selection and IME editing
-///    behave exactly like typing;
-///  * the panel never rebuilds the whole grid on every keystroke — the preview
-///    and the submit button listen to the controller directly;
-///  * every symbol is reachable from the keyboard, and long-press pins it;
-///  * the same widget adapts to a phone sheet, a desktop side panel or a dialog.
+/// Key UX & performance principles:
+///  * **Always editable**: opening the panel NEVER blocks typing—an embedded
+///    live `TextField` stays bound directly to [target] with caret controls
+///    (`←` / `→`), selection wrapping, physical/soft keyboard support, and
+///    non-modal docked mode on desktop/tablet;
+///  * **All-round real-time error correction**: detects unbalanced brackets,
+///    full-width Chinese punctuation, typos (Levenshtein), fused calls like
+///    `sinx`, `y=` prefixes, and offers one-tap fix chips;
+///  * **Context-aware smart completion & exact preview**: suggests next tokens
+///    at the caret and previews both numeric value and exact fraction/π form;
+///  * **Zero keystroke grid rebuilds**: only the live editor / diagnostics /
+///    completion strip listens to [target] via `ValueListenableBuilder`.
 class QuickInputPanel extends ConsumerStatefulWidget {
   const QuickInputPanel({
     required this.target,
     required this.onChanged,
     required this.onSubmit,
     this.onClose,
+    this.mode = 'function',
+    this.sampleX = 0,
+    this.embedded = false,
     super.key,
   });
 
@@ -36,6 +46,11 @@ class QuickInputPanel extends ConsumerStatefulWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmit;
   final VoidCallback? onClose;
+  final String mode;
+  final double sampleX;
+
+  /// True when docked non-modally inside the page (e.g. desktop split view).
+  final bool embedded;
 
   static Future<void> show({
     required BuildContext context,
@@ -43,19 +58,17 @@ class QuickInputPanel extends ConsumerStatefulWidget {
     required ValueChanged<String> onChanged,
     required VoidCallback onSubmit,
     QuickPanelLayout layout = QuickPanelLayout.automatic,
+    String mode = 'function',
+    double sampleX = 0,
   }) async {
     final size = MediaQuery.sizeOf(context);
-    // The symbol panel replaces the phone's software keyboard while open;
-    // hiding the IME gives the keypad usable space.
-    if (MediaQuery.viewInsetsOf(context).bottom > 0) {
-      FocusManager.instance.primaryFocus?.unfocus();
-    }
-
     final resolved = _resolveLayout(layout, size);
     final panel = QuickInputPanel(
       target: target,
       onChanged: onChanged,
       onSubmit: onSubmit,
+      mode: mode,
+      sampleX: sampleX,
       onClose: () => Navigator.of(context).maybePop(),
     );
 
@@ -68,16 +81,28 @@ class QuickInputPanel extends ConsumerStatefulWidget {
           backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
           showDragHandle: true,
           sheetAnimationStyle: const AnimationStyle(
-            duration: Duration(milliseconds: 320),
-            reverseDuration: Duration(milliseconds: 220),
+            duration: Duration(milliseconds: 280),
+            reverseDuration: Duration(milliseconds: 200),
           ),
-          builder: (sheetContext) => SizedBox(
-            height: math.min(780, size.height * 0.93),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-              child: panel,
-            ),
-          ),
+          builder: (sheetContext) {
+            final insets = MediaQuery.viewInsetsOf(sheetContext).bottom;
+            final availableHeight = math.max(
+              320.0,
+              math.min(780.0, size.height * 0.90 - insets * 0.45),
+            );
+            return AnimatedPadding(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              padding: EdgeInsets.only(bottom: insets),
+              child: SizedBox(
+                height: availableHeight,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                  child: panel,
+                ),
+              ),
+            );
+          },
         );
       case QuickPanelLayout.dialog:
         await showDialog<void>(
@@ -85,7 +110,7 @@ class QuickInputPanel extends ConsumerStatefulWidget {
           builder: (dialogContext) => Dialog(
             insetPadding: const EdgeInsets.symmetric(
               horizontal: 20,
-              vertical: 28,
+              vertical: 24,
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -106,14 +131,15 @@ class QuickInputPanel extends ConsumerStatefulWidget {
           barrierDismissible: true,
           barrierLabel: MaterialLocalizations.of(context)
               .modalBarrierDismissLabel,
-          barrierColor: Colors.black.withValues(alpha: 0.32),
-          transitionDuration: const Duration(milliseconds: 300),
+          barrierColor: Colors.black.withValues(alpha: 0.24),
+          transitionDuration: const Duration(milliseconds: 260),
           pageBuilder: (dialogContext, _, _) => Align(
             alignment: AlignmentDirectional.centerEnd,
             child: Material(
               color: Theme.of(dialogContext).colorScheme.surfaceContainerLow,
+              elevation: 8,
               child: SizedBox(
-                width: math.min(460, size.width),
+                width: math.min(480, size.width),
                 height: size.height,
                 child: SafeArea(
                   left: false,
@@ -145,7 +171,6 @@ class QuickInputPanel extends ConsumerStatefulWidget {
 
   static QuickPanelLayout _resolveLayout(QuickPanelLayout layout, Size size) {
     if (layout != QuickPanelLayout.automatic) {
-      // A side panel cannot fit on a phone; fall back to the sheet.
       if (layout == QuickPanelLayout.sidePanel && size.width < 720) {
         return QuickPanelLayout.bottomSheet;
       }
@@ -166,6 +191,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   final List<TextEditingValue> _undo = <TextEditingValue>[];
   final List<TextEditingValue> _redo = <TextEditingValue>[];
   final TextEditingController _search = TextEditingController();
+  final FocusNode _editorFocus = FocusNode(debugLabel: 'quick input editor');
   final FocusNode _searchFocus = FocusNode(debugLabel: 'quick input search');
   final FocusNode _gridFocus = FocusNode(debugLabel: 'quick input grid');
   final Map<String, FocusNode> _keyFocus = <String, FocusNode>{};
@@ -184,17 +210,16 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   void initState() {
     super.initState();
     _loadStore();
-    widget.target.addListener(_onTextChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _gridFocus.requestFocus();
-    });
+    // Never steal focus from an actively edited external field when embedded;
+    // when opened as a sheet/dialog, keep the embedded live editor ready so
+    // users can immediately type OR tap symbols seamlessly.
   }
 
   @override
   void dispose() {
     _repeat?.cancel();
-    widget.target.removeListener(_onTextChanged);
     _search.dispose();
+    _editorFocus.dispose();
     _searchFocus.dispose();
     _gridFocus.dispose();
     for (final node in _keyFocus.values) {
@@ -208,14 +233,6 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     final store = await QuickSymbolStore.load();
     if (!mounted) return;
     setState(() => _store = store);
-  }
-
-  void _onTextChanged() {
-    // The preview and the submit button listen to the controller themselves;
-    // the panel only needs a repaint when the structure of the expression
-    // changes the status pill. Repainting the whole grid here would drop frames
-    // while typing fast.
-    if (mounted) setState(() {});
   }
 
   // ---------------------------------------------------------------------------
@@ -254,6 +271,17 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   }
 
   bool get _haptics => ref.read(appSettingsProvider).haptics;
+
+  void _moveCaret(int delta) {
+    final value = _snapshot();
+    final next = (value.selection.baseOffset + delta)
+        .clamp(0, value.text.length)
+        .toInt();
+    widget.target.value = value.copyWith(
+      selection: TextSelection.collapsed(offset: next),
+    );
+    if (_haptics) HapticFeedback.selectionClick();
+  }
 
   void _insert(MathSymbol symbol) {
     final value = _snapshot();
@@ -308,6 +336,40 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     );
     if (_haptics) HapticFeedback.selectionClick();
     _store?.recordUsage(symbol.id);
+  }
+
+  void _applyCompletion(SmartCompletionItem item) {
+    final value = _snapshot();
+    final selection = value.selection;
+    _pushUndo(value);
+    final replaceStart = math.max(0, selection.start - item.replaceLength);
+    final text = value.text.replaceRange(
+      replaceStart,
+      selection.end,
+      item.insertText,
+    );
+    final caret = (replaceStart + item.insertText.length - item.caretBack)
+        .clamp(0, text.length)
+        .toInt();
+    _setValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: caret),
+      ),
+    );
+    if (_haptics) HapticFeedback.selectionClick();
+  }
+
+  void _applyFix(ExpressionFixSuggestion fix) {
+    if (fix.fixedExpression.isEmpty) return;
+    _pushUndo(_snapshot());
+    _setValue(
+      TextEditingValue(
+        text: fix.fixedExpression,
+        selection: TextSelection.collapsed(offset: fix.fixedExpression.length),
+      ),
+    );
+    if (_haptics) HapticFeedback.mediumImpact();
   }
 
   void _backspace() {
@@ -376,7 +438,9 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   void _submit() {
     final text = widget.target.text.trim();
     if (text.isEmpty) return;
-    _close();
+    if (!widget.embedded) {
+      _close();
+    }
     widget.onSubmit();
   }
 
@@ -392,7 +456,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   }
 
   // ---------------------------------------------------------------------------
-  // Keyboard
+  // Keyboard navigation (active only when neither search nor editor has focus)
   // ---------------------------------------------------------------------------
 
   List<MathSymbol> _activeSymbols() {
@@ -409,7 +473,13 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (_searchFocus.hasFocus) return KeyEventResult.ignored;
+    if (_searchFocus.hasFocus || _editorFocus.hasFocus) {
+      if (event.logicalKey == LogicalKeyboardKey.escape) {
+        _close();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     final key = event.logicalKey;
     final symbols = _activeSymbols();
     if (symbols.isEmpty && key != LogicalKeyboardKey.escape) {
@@ -466,9 +536,9 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         _buildHeader(context),
-        const SizedBox(height: 10),
-        _buildPreview(context),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
+        _buildLiveEditorAndDiagnostics(context),
+        const SizedBox(height: 8),
         _buildSearch(context),
         const SizedBox(height: 8),
         if (_view == _PanelView.history)
@@ -486,11 +556,13 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
         Text(
           nextEraText(
             context,
-            'Arrows move · Enter inserts · long-press pins · Ctrl/⌘+Z undo',
-            '方向键移动 · 回车插入 · 长按收藏 · Ctrl/⌘+Z 撤销',
+            'Type directly or tap keys · long-press pins · Ctrl/⌘+Z undo',
+            '支持直接键入与点选符号联动 · 长按收藏 · Ctrl/⌘+Z 撤销',
           ),
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 10.5),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            fontSize: 10.5,
+          ),
         ),
       ],
     );
@@ -524,7 +596,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     return Row(
       children: <Widget>[
         Container(
-          padding: const EdgeInsets.all(9),
+          padding: const EdgeInsets.all(8),
           decoration: ShapeDecoration(
             gradient: LinearGradient(
               colors: <Color>[scheme.primary, scheme.tertiary],
@@ -545,18 +617,20 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                nextEraText(context, 'Quick input', '快捷输入'),
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
+                nextEraText(context, 'Smart quick input', '智能快捷输入'),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
               Text(
                 nextEraText(
                   context,
-                  'Insert symbols without leaving the flow',
-                  '不打断输入，直接插入符号',
+                  'Live editor · auto-fix · smart completions',
+                  '实时编辑 · 全能纠错 · 上下文智能补全',
                 ),
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -596,99 +670,280 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     );
   }
 
-  Widget _buildPreview(BuildContext context) {
+  /// Live editable expression box + caret nudge + real-time diagnostics +
+  /// one-tap fix chips + context-aware completions.
+  Widget _buildLiveEditorAndDiagnostics(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tokens = SuperCalcDesignTokens.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: widget.target,
       builder: (context, value, _) {
-        final status = _ExpressionStatus.parse(value.text);
-        final color = status.isEmpty
+        final analysis = ExpressionIntelligence.analyze(
+          value.text,
+          mode: widget.mode,
+          sampleX: widget.sampleX,
+        );
+        final caret = value.selection.baseOffset
+            .clamp(0, value.text.length)
+            .toInt();
+        final completions = ExpressionIntelligence.completionsFor(
+          value.text,
+          caret,
+          mode: widget.mode,
+        );
+        final statusColor = analysis.isEmpty
             ? scheme.onSurfaceVariant
-            : status.isBalanced
+            : analysis.isValid
             ? scheme.primary
             : scheme.error;
+
+        final statusText = analysis.isEmpty
+            ? nextEraText(context, 'Empty', '待输入')
+            : analysis.isValid
+            ? nextEraText(context, 'Ready', '就绪')
+            : !analysis.isBalanced
+            ? nextEraText(context, 'Check brackets', '括号未闭合')
+            : analysis.hasTrailingOperator
+            ? nextEraText(context, 'Incomplete', '待补充')
+            : nextEraText(context, 'Needs fix', '可纠错');
+
         return Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
           decoration: ShapeDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.48),
             shape: SquircleBorder(
               radius: tokens.cornerSmall + 4,
               side: BorderSide(
-                color: status.isEmpty
+                color: analysis.isEmpty
                     ? scheme.outlineVariant.withValues(alpha: 0.5)
-                    : color.withValues(alpha: 0.45),
+                    : statusColor.withValues(alpha: 0.5),
               ),
             ),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              // Top status & live value row
               Row(
                 children: <Widget>[
-                  Text(
-                    nextEraText(context, 'Expression', '表达式'),
-                    style: Theme.of(context).textTheme.labelSmall
-                        ?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                  const Spacer(),
                   StatusPill(
-                    label: status.label(context),
-                    icon: status.isEmpty
+                    label: statusText,
+                    icon: analysis.isEmpty
                         ? Icons.edit_outlined
-                        : status.isBalanced
+                        : analysis.isValid
                         ? Icons.check_circle_outline_rounded
                         : Icons.error_outline_rounded,
-                    color: color,
+                    color: statusColor,
                     compact: true,
+                  ),
+                  const SizedBox(width: 8),
+                  if (analysis.previewValue != null)
+                    Expanded(
+                      child: Text(
+                        analysis.exactSymbolicPreview != null
+                            ? '= ${formatNumber(analysis.previewValue!, precision: 8)} (≈ ${analysis.exactSymbolicPreview})'
+                            : '= ${formatNumber(analysis.previewValue!, precision: 8)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w700,
+                              color: scheme.primary,
+                            ),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  // Caret nudge buttons for effortless precision editing on touch & desktop
+                  _TinyCaretButton(
+                    icon: Icons.chevron_left_rounded,
+                    tooltip: nextEraText(context, 'Move caret left', '光标左移'),
+                    onTap: () => _moveCaret(-1),
+                  ),
+                  const SizedBox(width: 2),
+                  _TinyCaretButton(
+                    icon: Icons.chevron_right_rounded,
+                    tooltip: nextEraText(context, 'Move caret right', '光标右移'),
+                    onTap: () => _moveCaret(1),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
-              SizedBox(
-                height: 26,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  reverse: true,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      value.text.isEmpty ? 'sin(x) + cos(x)' : value.text,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontFamily: 'monospace',
-                        color: value.text.isEmpty
-                            ? scheme.onSurfaceVariant.withValues(alpha: 0.5)
-                            : scheme.onSurface,
-                        fontWeight: FontWeight.w600,
-                      ),
+              // Always-editable live TextField bound directly to widget.target!
+              TextField(
+                controller: widget.target,
+                focusNode: _editorFocus,
+                onChanged: widget.onChanged,
+                onSubmitted: (_) => _submit(),
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.done,
+                autocorrect: false,
+                enableSuggestions: true,
+                smartDashesType: SmartDashesType.disabled,
+                smartQuotesType: SmartQuotesType.disabled,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: nextEraText(
+                    context,
+                    'Type expression directly (e.g. 2sin(x) + x^2)',
+                    '可直接在此输入表达式（支持 2sin(x)、全角符号自动识别）',
+                  ),
+                  filled: true,
+                  fillColor: scheme.surface.withValues(alpha: 0.78),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.45),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 2),
-              Row(
-                children: <Widget>[
-                  Text(
-                    '${value.text.length} ${nextEraText(context, 'chars', '字符')}',
-                    style: Theme.of(context).textTheme.labelSmall
-                        ?.copyWith(color: scheme.onSurfaceVariant),
+              // Real-time error message + one-tap fix chips
+              if (analysis.suggestions.isNotEmpty ||
+                  (!analysis.isValid && analysis.errorMessage(isZh) != null))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (!analysis.isValid &&
+                          analysis.errorMessage(isZh) != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            analysis.errorMessage(isZh)!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: scheme.error,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ),
+                      if (analysis.suggestions.isNotEmpty)
+                        SizedBox(
+                          height: 30,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: analysis.suggestions.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 6),
+                            itemBuilder: (context, idx) {
+                              final fix = analysis.suggestions[idx];
+                              final actionable = fix.fixedExpression.isNotEmpty;
+                              final bg =
+                                  fix.severity == DiagnosticSeverity.error
+                                  ? scheme.errorContainer
+                                  : scheme.tertiaryContainer;
+                              final fg =
+                                  fix.severity == DiagnosticSeverity.error
+                                  ? scheme.onErrorContainer
+                                  : scheme.onTertiaryContainer;
+                              return AppTooltip(
+                                message: fix.reason(isZh),
+                                child: PressableScale(
+                                  onTap: actionable
+                                      ? () => _applyFix(fix)
+                                      : null,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    decoration: ShapeDecoration(
+                                      color: bg,
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        Icon(
+                                          actionable
+                                              ? Icons.auto_fix_high_rounded
+                                              : Icons.warning_amber_rounded,
+                                          size: 14,
+                                          color: fg,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          fix.title(isZh),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: fg,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    '${nextEraText(context, 'caret', '光标')} '
-                    '${value.selection.baseOffset.clamp(0, value.text.length)}',
-                    style: Theme.of(context).textTheme.labelSmall
-                        ?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                  const Spacer(),
-                  if (status.hasTrailingOperator)
-                    Text(
-                      nextEraText(context, 'Incomplete', '表达式未完成'),
-                      style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: scheme.tertiary),
+                ),
+              // Smart context-aware completion chips
+              if (completions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SizedBox(
+                    height: 28,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: completions.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 5),
+                      itemBuilder: (context, idx) {
+                        final item = completions[idx];
+                        return AppTooltip(
+                          message: item.description(isZh),
+                          child: PressableScale(
+                            onTap: () => _applyCompletion(item),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                              ),
+                              decoration: ShapeDecoration(
+                                color: item.isHighlight
+                                    ? scheme.primaryContainer
+                                    : scheme.surfaceContainerHigh,
+                                shape: const StadiumBorder(),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                item.label,
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      fontFamily: 'monospace',
+                                      fontWeight: FontWeight.w700,
+                                      color: item.isHighlight
+                                          ? scheme.onPrimaryContainer
+                                          : scheme.onSurface,
+                                    ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                ],
-              ),
+                  ),
+                ),
             ],
           ),
         );
@@ -698,7 +953,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
 
   Widget _buildSearch(BuildContext context) {
     return SizedBox(
-      height: 46,
+      height: 44,
       child: TextField(
         controller: _search,
         focusNode: _searchFocus,
@@ -711,8 +966,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
         decoration: InputDecoration(
           hintText: nextEraText(
             context,
-            'Search 70+ symbols (Ctrl+F)',
-            '搜索 70+ 符号（Ctrl+F）',
+            'Search 90+ symbols & templates (Ctrl+F)',
+            '搜索 90+ 数学符号、函数与模板（Ctrl+F）',
           ),
           prefixIcon: const Icon(Icons.search_rounded, size: 20),
           suffixIcon: _query.isEmpty
@@ -754,7 +1009,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
         child: AnimatedContainer(
           duration: tokens.scaled(const Duration(milliseconds: 200)),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
           decoration: ShapeDecoration(
             color: selected ? scheme.secondaryContainer : Colors.transparent,
             shape: StadiumBorder(
@@ -775,7 +1030,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                     ? scheme.onSecondaryContainer
                     : scheme.onSurfaceVariant,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -786,7 +1041,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                 ),
               ),
               if (count != null && count > 0) ...<Widget>[
-                const SizedBox(width: 5),
+                const SizedBox(width: 4),
                 Text(
                   '$count',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -804,7 +1059,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     }
 
     return SizedBox(
-      height: 40,
+      height: 38,
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: <Widget>[
@@ -863,20 +1118,21 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     if (suggested.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: 6),
       child: Row(
         children: <Widget>[
           Icon(Icons.auto_awesome_rounded, size: 15, color: scheme.tertiary),
           const SizedBox(width: 6),
           Text(
-            nextEraText(context, 'Suggested', '建议'),
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: scheme.onSurfaceVariant),
+            nextEraText(context, 'Frequent', '常用'),
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: SizedBox(
-              height: 30,
+              height: 28,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: suggested.length,
@@ -888,7 +1144,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: ShapeDecoration(
-                        color: scheme.tertiaryContainer.withValues(alpha: 0.6),
+                        color: scheme.tertiaryContainer.withValues(alpha: 0.65),
                         shape: const StadiumBorder(),
                       ),
                       alignment: Alignment.center,
@@ -944,8 +1200,9 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -961,14 +1218,22 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const minExtent = 74.0;
-        final columns = math.max(3, (constraints.maxWidth / minExtent).floor());
+        final isTemplates =
+            _group == SymbolGroup.templates &&
+            _query.isEmpty &&
+            !_favoritesView &&
+            !_recentsView;
+        final minExtent = isTemplates ? 120.0 : 72.0;
+        final columns = math.max(
+          isTemplates ? 2 : 3,
+          (constraints.maxWidth / minExtent).floor(),
+        );
         _columns = columns;
         return GridView.builder(
           padding: const EdgeInsets.only(bottom: 4),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            mainAxisExtent: 50,
+            mainAxisExtent: isTemplates ? 54 : 48,
             crossAxisSpacing: 7,
             mainAxisSpacing: 7,
           ),
@@ -1017,8 +1282,9 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                 'Expressions you plot will appear here',
                 '绘制过的表达式会显示在这里',
               ),
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -1057,15 +1323,17 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                       _expressionFromHistory(entry.expression),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium
-                          ?.copyWith(fontFamily: 'monospace'),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
                     ),
                     Text(
                       entry.result,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -1083,8 +1351,6 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     final tokens = SuperCalcDesignTokens.of(context);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        // A phone sheet with large touch targets cannot fit four icon actions,
-        // "Done" and a labelled primary button on one line.
         final narrow = constraints.maxWidth < 430;
         return _buildActionRow(context, tokens, scheme, narrow: narrow);
       },
@@ -1127,20 +1393,22 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
         ),
         SizedBox(width: narrow ? 0 : 6),
         const Spacer(),
-        if (narrow)
-          AppTooltip(
-            message: nextEraText(context, 'Close', '关闭'),
-            child: IconButton(
+        if (!widget.embedded) ...<Widget>[
+          if (narrow)
+            AppTooltip(
+              message: nextEraText(context, 'Close', '关闭'),
+              child: IconButton(
+                onPressed: _close,
+                icon: const Icon(Icons.check_rounded),
+              ),
+            )
+          else
+            OutlinedButton(
               onPressed: _close,
-              icon: const Icon(Icons.check_rounded),
+              child: Text(nextEraText(context, 'Done', '完成')),
             ),
-          )
-        else
-          OutlinedButton(
-            onPressed: _close,
-            child: Text(nextEraText(context, 'Done', '完成')),
-          ),
-        SizedBox(width: narrow ? 4 : 8),
+          SizedBox(width: narrow ? 4 : 8),
+        ],
         Flexible(
           child: ValueListenableBuilder<TextEditingValue>(
             valueListenable: widget.target,
@@ -1152,7 +1420,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                 label: Text(
                   narrow
                       ? nextEraText(context, 'Plot', '绘制')
-                      : nextEraText(context, 'Insert & plot', '插入并绘制'),
+                      : nextEraText(context, 'Insert & plot', '计算并绘制'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1171,6 +1439,38 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   String _expressionFromHistory(String value) {
     final separator = value.indexOf(': ');
     return separator < 0 ? value : value.substring(separator + 2);
+  }
+}
+
+class _TinyCaretButton extends StatelessWidget {
+  const _TinyCaretButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AppTooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 16, color: scheme.onSurfaceVariant),
+        ),
+      ),
+    );
   }
 }
 
@@ -1245,7 +1545,7 @@ class _SymbolKey extends StatelessWidget {
                         fontFamily: 'monospace',
                         fontWeight: FontWeight.w700,
                         color: scheme.onSurface,
-                        fontSize: 15,
+                        fontSize: 14.5,
                       ),
                     ),
                   ),
@@ -1305,63 +1605,5 @@ class _ActionIcon extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-/// Bracket / operator analysis for the live status pill.
-class _ExpressionStatus {
-  const _ExpressionStatus({
-    required this.isEmpty,
-    required this.isBalanced,
-    required this.hasTrailingOperator,
-    required this.depth,
-  });
-
-  final bool isEmpty;
-  final bool isBalanced;
-  final bool hasTrailingOperator;
-  final int depth;
-
-  static _ExpressionStatus parse(String text) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) {
-      return const _ExpressionStatus(
-        isEmpty: true,
-        isBalanced: true,
-        hasTrailingOperator: false,
-        depth: 0,
-      );
-    }
-    final stack = <String>[];
-    const pairs = <String, String>{')': '(', ']': '[', '}': '{'};
-    var balanced = true;
-    for (final codeUnit in text.codeUnits) {
-      final char = String.fromCharCode(codeUnit);
-      if (char == '(' || char == '[' || char == '{') {
-        stack.add(char);
-      } else if (pairs.containsKey(char)) {
-        if (stack.isEmpty || stack.removeLast() != pairs[char]) {
-          balanced = false;
-        }
-      }
-    }
-    if (stack.isNotEmpty) balanced = false;
-    final last = trimmed[trimmed.length - 1];
-    final trailing =
-        RegExp(r'[+\-*/^<>=!,]').hasMatch(last) ||
-        RegExp(r'\bmod\b$').hasMatch(trimmed);
-    return _ExpressionStatus(
-      isEmpty: false,
-      isBalanced: balanced,
-      hasTrailingOperator: trailing,
-      depth: stack.length,
-    );
-  }
-
-  String label(BuildContext context) {
-    if (isEmpty) return nextEraText(context, 'Empty', '空');
-    if (!isBalanced) return nextEraText(context, 'Check brackets', '请检查括号');
-    if (hasTrailingOperator) return nextEraText(context, 'Add a value', '补充数值');
-    return nextEraText(context, 'Ready', '可以绘制');
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/design_tokens.dart';
+import '../../core/compute/expression_intelligence.dart';
 import '../../core/plot/interactive_plot_view.dart';
 import '../../core/presets/preset_catalog.dart';
 import '../../core/settings/app_settings.dart';
@@ -184,6 +185,10 @@ class _PlotPageState extends ConsumerState<PlotPage> {
   String? _selectedPreset;
   Map<String, List<_PlotPreset>> _availablePresets = _plotPresets;
   Timer? _autoEvaluateTimer;
+  bool _dockedQuickInputOpen = false;
+  TextEditingController? _dockedTarget;
+  ValueChanged<String>? _dockedOnChanged;
+  VoidCallback? _dockedOnSubmit;
 
   List<String> _splitCurves(String expression) => expression
       .split(RegExp(r'[;\n]+'))
@@ -240,12 +245,39 @@ class _PlotPageState extends ConsumerState<PlotPage> {
     required VoidCallback onSubmit,
   }) async {
     final layout = ref.read(appSettingsProvider).quickPanelLayout;
+    final width = MediaQuery.sizeOf(context).width;
+    final state = ref.read(calculatorControllerProvider);
+    final sampleX = parseMathNumber(state.xText) ?? 0;
+
+    // On desktop / wide tablet, dock the quick input panel non-modally beside
+    // the workspace so the main input box, parameters, and canvas all remain
+    // simultaneously editable and interactive.
+    final canDock =
+        width >= 960 &&
+        (layout == QuickPanelLayout.automatic ||
+            layout == QuickPanelLayout.sidePanel);
+    if (canDock) {
+      setState(() {
+        if (_dockedQuickInputOpen && identical(_dockedTarget, target)) {
+          _dockedQuickInputOpen = false;
+        } else {
+          _dockedQuickInputOpen = true;
+          _dockedTarget = target;
+          _dockedOnChanged = onChanged;
+          _dockedOnSubmit = onSubmit;
+        }
+      });
+      return;
+    }
+
     await QuickInputPanel.show(
       context: context,
       target: target,
       onChanged: onChanged,
       onSubmit: onSubmit,
       layout: layout,
+      mode: state.mode,
+      sampleX: sampleX,
     );
   }
 
@@ -257,8 +289,8 @@ class _PlotPageState extends ConsumerState<PlotPage> {
   }
 
   void _updateParameterRange(CalculatorController controller) {
-    final start = double.tryParse(_parameterStartController.text.trim());
-    final end = double.tryParse(_parameterEndController.text.trim());
+    final start = parseMathNumber(_parameterStartController.text);
+    final end = parseMathNumber(_parameterEndController.text);
     if (start != null && end != null) {
       controller.setParameterRange(start, end);
     }
@@ -520,7 +552,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                       ),
                   ],
                 )
-              else
+              else ...<Widget>[
                 _ExpressionField(
                   controller: _expressionController,
                   hint: _hintForMode(state.mode),
@@ -535,6 +567,20 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                     onSubmit: controller.evaluate,
                   ),
                 ),
+                _InlineDiagnosticsStrip(
+                  controller: _expressionController,
+                  mode: state.mode,
+                  sampleX: parseMathNumber(state.xText) ?? 0,
+                  onApplyFix: (String fixed) {
+                    _expressionController.value = TextEditingValue(
+                      text: fixed,
+                      selection: TextSelection.collapsed(offset: fixed.length),
+                    );
+                    controller.setExpression(fixed);
+                    _scheduleAutoEvaluate(controller);
+                  },
+                ),
+              ],
               if (state.mode == 'multi') ...<Widget>[
                 const SizedBox(height: 8),
                 _ExpressionField(
@@ -807,9 +853,9 @@ class _PlotPageState extends ConsumerState<PlotPage> {
               : state.error ??
                     (state.value == null
                         ? l10n.noResult
-                        : formatNumber(
+                        : _formatResultWithExact(
                             state.value!,
-                            precision: settings.numberPrecision.digits,
+                            settings.numberPrecision.digits,
                           )),
           error: state.error,
           onCopy: state.value == null
@@ -833,7 +879,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
               children: <Widget>[
                 for (final preset in presets)
                   ChoiceChip(
-                    label: Text(preset.label),
+                    label: Text(_localizedPresetLabel(context, preset.label)),
                     selected: _selectedPreset == preset.label,
                     onSelected: (_) => _applyPreset(preset, controller),
                   ),
@@ -900,16 +946,46 @@ class _PlotPageState extends ConsumerState<PlotPage> {
           _plotViewKey.currentState?.zoomBy(1 / 1.25),
     };
 
-    final page = FeaturePageFrame(
+    final showDocked = _dockedQuickInputOpen && screen.width >= 960;
+    final frame = FeaturePageFrame(
       title: l10n.plotting,
       icon: Icons.insights_rounded,
       subtitle: nextEraText(
         context,
-        'Nine plot modes with adaptive sampling, complete curves and the same interaction on touch, mouse and keyboard.',
-        '九种绘图模式，自适应采样与完整曲线；触控、鼠标与键盘拥有一致交互。',
+        'Nine plot modes with adaptive sampling, smart auto-fix and unified touch/mouse/keyboard controls.',
+        '九种绘图模式，自适应采样、全能实时纠错与全端一致交互体验。',
       ),
       child: body,
     );
+    final page = showDocked
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(child: frame),
+              Container(
+                width: math.min(430, screen.width * 0.36),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  border: Border(
+                    left: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                child: QuickInputPanel(
+                  target: _dockedTarget ?? _expressionController,
+                  onChanged: _dockedOnChanged ?? controller.setExpression,
+                  onSubmit: _dockedOnSubmit ?? controller.evaluate,
+                  mode: state.mode,
+                  sampleX: parseMathNumber(state.xText) ?? 0,
+                  embedded: true,
+                  onClose: () => setState(() => _dockedQuickInputOpen = false),
+                ),
+              ),
+            ],
+          )
+        : frame;
 
     if (!settings.keyboardShortcuts) return page;
     return CallbackShortcuts(bindings: shortcuts, child: page);
@@ -1035,6 +1111,176 @@ class _ExpressionField extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+String _formatResultWithExact(double value, int? precision) {
+  final base = formatNumber(value, precision: precision);
+  final exact = ExpressionIntelligence.recognizeExactForm(value);
+  return exact == null ? base : '$base   (≈ $exact)';
+}
+
+String _localizedPresetLabel(BuildContext context, String label) {
+  if (Localizations.localeOf(context).languageCode != 'zh') return label;
+  const map = <String, String>{
+    'damped sine': '阻尼正弦',
+    'factorial': '阶乘曲线',
+    '3D paraboloid': '三维抛物面',
+    '3D wave': '三维波面',
+    '3D radial wave': '三维径向涟漪',
+    'FFT two tones': '双频正弦合成',
+    'FFT mixed tones': '混合频率波形',
+    'Circle': '圆',
+    'Ellipse': '椭圆',
+    'Lissajous': '利萨茹曲线',
+    'Spiral': '阿基米德螺线',
+    'Cardioid': '心形线',
+    'Heart': '爱心曲线',
+    'Astroid': '星形线',
+    'Hypotrochoid': '内摆线',
+    'Butterfly seed': '蝴蝶曲线',
+    'Butterfly': '蝴蝶曲线',
+    'Rose': '玫瑰线',
+    'Rose 3': '三叶玫瑰线',
+    'Rose 4': '四叶玫瑰线',
+    'Clover': '四叶草线',
+    'Star': '星芒线',
+    'Archimedean spiral': '阿基米德螺线',
+    'Lemniscate': '伯努利双纽线',
+    'Limacon': '帕斯卡蜗线',
+    'Conchoid seed': '蚌线',
+    'Conchoid': '蚌线',
+    'Fermat spiral': '费马螺线',
+    'Hyperbola': '双曲线',
+    'Parabola': '抛物线',
+    'Saddle': '马鞍面',
+    'Folium seed': '笛卡尔叶形线',
+    'Folium': '笛卡尔叶形线',
+    'Paraboloid': '抛物面',
+    'Gaussian': '高斯曲面',
+    'Circle levels': '同心圆等高线',
+    'Peaks seed': '波峰波谷等高线',
+    'Peaks': '波峰波谷等高线',
+    'Exponential growth': '指数增长场',
+    'Logistic': '逻辑斯蒂增长',
+    'Damped oscillator': '阻尼振荡场',
+    'Lotka seed': '洛特卡相图',
+    'Slope field': '三角斜率场',
+    'Linear field': '线性斜率场',
+    'Cubic field': '三次斜率场',
+    'Van der Pol seed': '范德波尔振荡场',
+    'Rotation': '旋转向量场',
+    'Sink': '汇点向量场',
+    'Source': '源点向量场',
+    'Nonlinear swirl': '非线性涡旋场',
+    'x^2 (square)': 'x²（平方）',
+    'x^3 (cube)': 'x³（立方）',
+    'x! (factorial)': 'x!（阶乘）',
+    'floor(x) (staircase)': 'floor(x)（阶梯）',
+    'ceil(x) (staircase)': 'ceil(x)（上阶梯）',
+    'x mod 1 (sawtooth)': 'x mod 1（锯齿波）',
+  };
+  return map[label] ?? label;
+}
+
+/// Real-time smart error correction & exact value preview strip directly
+/// beneath the expression field on PlotPage.
+class _InlineDiagnosticsStrip extends StatelessWidget {
+  const _InlineDiagnosticsStrip({
+    required this.controller,
+    required this.mode,
+    required this.sampleX,
+    required this.onApplyFix,
+  });
+
+  final TextEditingController controller;
+  final String mode;
+  final double sampleX;
+  final ValueChanged<String> onApplyFix;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final analysis = ExpressionIntelligence.analyze(
+          value.text,
+          mode: mode,
+          sampleX: sampleX,
+        );
+        if (analysis.isEmpty) return const SizedBox.shrink();
+        if (analysis.isValid &&
+            analysis.suggestions.isEmpty &&
+            analysis.previewValue == null) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (analysis.isValid && analysis.previewValue != null)
+                Text(
+                  analysis.exactSymbolicPreview != null
+                      ? '${nextEraText(context, 'Live preview', '实时计算')}: ${formatNumber(analysis.previewValue!, precision: 10)} (≈ ${analysis.exactSymbolicPreview})'
+                      : '${nextEraText(context, 'Live preview', '实时计算')}: ${formatNumber(analysis.previewValue!, precision: 10)}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    fontFamily: 'monospace',
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              if (!analysis.isValid && analysis.errorMessage(isZh) != null)
+                Text(
+                  analysis.errorMessage(isZh)!,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: scheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              if (analysis.suggestions.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final fix in analysis.suggestions.take(3))
+                      ActionChip(
+                        avatar: Icon(
+                          fix.fixedExpression.isNotEmpty
+                              ? Icons.auto_fix_high_rounded
+                              : Icons.warning_amber_rounded,
+                          size: 15,
+                          color: fix.severity == DiagnosticSeverity.error
+                              ? scheme.onErrorContainer
+                              : scheme.onTertiaryContainer,
+                        ),
+                        label: Text(
+                          fix.title(isZh),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        tooltip: fix.reason(isZh),
+                        backgroundColor:
+                            fix.severity == DiagnosticSeverity.error
+                            ? scheme.errorContainer
+                            : scheme.tertiaryContainer,
+                        onPressed: fix.fixedExpression.isNotEmpty
+                            ? () => onApplyFix(fix.fixedExpression)
+                            : null,
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }
