@@ -22,7 +22,9 @@ Future<void> _boot(WidgetTester tester) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        initialSettingsProvider.overrideWithValue(AppSettings.defaults),
+        initialSettingsProvider.overrideWithValue(
+          const AppSettings(locale: AppLocale.english),
+        ),
       ],
       child: const SuperCalculatorApp(),
     ),

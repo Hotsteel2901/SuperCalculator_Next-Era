@@ -131,6 +131,11 @@ jobs:
             -DSUPERCALC_CORE_BUILD -shared -I native/calc_core/include \
             calc_core.c native/calc_core/src/supercalc_core.c -lm \
             -o /tmp/supercalc-ffi/libsupercalc_core.so
+      - name: Run isolated backend and native FFI regressions
+        env:
+          LD_LIBRARY_PATH: /tmp/supercalc-ffi
+          SUPERCALC_TEST_NATIVE: '1'
+        run: flutter test test/backend_quality_test.dart --reporter expanded
       - name: Run Flutter tests
         env:
           LD_LIBRARY_PATH: /tmp/supercalc-ffi
