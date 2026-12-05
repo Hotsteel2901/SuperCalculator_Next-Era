@@ -49,8 +49,9 @@ def event_union(p_a: float, p_b: float, p_a_and_b: float = 0.0) -> Optional[floa
     """Compute P(A ∪ B) = P(A) + P(B) - P(A ∩ B)."""
     if not (0 <= p_a <= 1 and 0 <= p_b <= 1 and 0 <= p_a_and_b <= 1):
         return None
-    result = p_a + p_b - p_a_and_b
-    return max(0.0, min(1.0, result))
+    if not max(0.0, p_a + p_b - 1.0) - 1e-12 <= p_a_and_b <= min(p_a, p_b):
+        return None
+    return min(1.0, p_a + p_b - p_a_and_b)
 
 
 def event_intersection(p_a: float, p_b: float, independent: bool = True,
@@ -81,7 +82,7 @@ def conditional_probability(p_a_and_b: float, p_b: float) -> Optional[float]:
     """Compute P(A|B) = P(A ∩ B) / P(B)."""
     if not (0 <= p_a_and_b <= 1 and 0 <= p_b <= 1):
         return None
-    if p_b == 0:
+    if p_b == 0 or p_a_and_b > p_b:
         return None
     return p_a_and_b / p_b
 
@@ -90,9 +91,10 @@ def bayes_theorem(p_b_given_a: float, p_a: float, p_b: float) -> Optional[float]
     """Compute P(A|B) = P(B|A) * P(A) / P(B) (Bayes' theorem)."""
     if not (0 <= p_b_given_a <= 1 and 0 <= p_a <= 1 and 0 <= p_b <= 1):
         return None
-    if p_b == 0:
+    joint = p_b_given_a * p_a
+    if p_b == 0 or joint > p_b:
         return None
-    return (p_b_given_a * p_a) / p_b
+    return joint / p_b
 
 
 def bayes_theorem_full(p_b_given_a: float, p_a: float,
@@ -232,12 +234,12 @@ def expected_value(values: List[float], probabilities: List[float]) -> Optional[
     """Compute E[X] = sum(x_i * p_i)."""
     if len(values) != len(probabilities) or len(values) == 0:
         return None
-    if not all(0 <= p <= 1 for p in probabilities):
+    if not all(math.isfinite(v) for v in values) or not all(0 <= p <= 1 for p in probabilities):
         return None
     total_p = sum(probabilities)
     if abs(total_p - 1.0) > 1e-6:
         return None
-    return sum(v * p for v, p in zip(values, probabilities))
+    return math.fsum(v * p for v, p in zip(values, probabilities))
 
 
 def variance_discrete(values: List[float], probabilities: List[float]) -> Optional[float]:
@@ -245,7 +247,5 @@ def variance_discrete(values: List[float], probabilities: List[float]) -> Option
     ev = expected_value(values, probabilities)
     if ev is None:
         return None
-    ev2 = expected_value([v ** 2 for v in values], probabilities)
-    if ev2 is None:
-        return None
-    return max(0.0, ev2 - ev ** 2)
+    # Center first to avoid catastrophic cancellation for large offsets.
+    return math.fsum(p * (v - ev) ** 2 for v, p in zip(values, probabilities))

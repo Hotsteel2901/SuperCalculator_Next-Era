@@ -278,7 +278,10 @@ abstract final class ExpressionIntelligence {
   /// Inserts implicit multiplication signs where mathematically unambiguous:
   /// e.g. `2x` -> `2*x`, `2(x+1)` -> `2*(x+1)`, `(x+1)(x-1)` -> `(x+1)*(x-1)`,
   /// `2sin(x)` -> `2*sin(x)`, `x(x+1)` -> `x*(x+1)`, `pi x` -> `pi*x`.
-  static String insertImplicitMultiplication(String source) {
+  static String insertImplicitMultiplication(
+    String source, {
+    Set<String> customFunctions = const <String>{},
+  }) {
     if (source.isEmpty) return source;
     final tokens = _tokenizeForImplicitMul(source);
     if (tokens.length < 2) return source;
@@ -287,8 +290,14 @@ abstract final class ExpressionIntelligence {
       final current = tokens[i];
       if (i > 0) {
         final prev = tokens[i - 1];
-        if (_needsImplicitMul(prev, current)) {
+        if (_needsImplicitMul(prev, current, customFunctions)) {
           out.write('*');
+        } else if ((prev.kind == _TokKind.number &&
+                current.kind == _TokKind.number) ||
+            prev.text.toLowerCase() == 'mod' ||
+            current.text.toLowerCase() == 'mod') {
+          // Preserve malformed adjacent numbers so the parser rejects them.
+          out.write(' ');
         }
       }
       out.write(current.text);
@@ -296,11 +305,18 @@ abstract final class ExpressionIntelligence {
     return out.toString();
   }
 
-  static bool _needsImplicitMul(_SimpleToken prev, _SimpleToken next) {
+  static bool _needsImplicitMul(
+    _SimpleToken prev,
+    _SimpleToken next,
+    Set<String> customFunctions,
+  ) {
+    bool isFunction(String name) =>
+        knownFunctions.contains(name.toLowerCase()) ||
+        customFunctions.contains(name.toLowerCase());
     // Never insert * before '(' if prev is a known function name
     if (prev.kind == _TokKind.ident &&
         next.kind == _TokKind.lparen &&
-        knownFunctions.contains(prev.text.toLowerCase())) {
+        isFunction(prev.text)) {
       return false;
     }
     // Never insert * around keyword operator `mod`
@@ -312,7 +328,7 @@ abstract final class ExpressionIntelligence {
         prev.kind == _TokKind.rparen ||
         prev.kind == _TokKind.factorial ||
         (prev.kind == _TokKind.ident &&
-            !knownFunctions.contains(prev.text.toLowerCase()));
+            !isFunction(prev.text));
     final nextCanStartFactor =
         next.kind == _TokKind.lparen ||
         next.kind == _TokKind.ident ||
@@ -398,9 +414,15 @@ abstract final class ExpressionIntelligence {
   }
 
   /// Full normalization pipeline used by the parser and diagnostics.
-  static String normalize(String raw) {
+  static String normalize(
+    String raw, {
+    Set<String> customFunctions = const <String>{},
+  }) {
     final ascii = normalizeUnicode(raw.trim());
-    return insertImplicitMultiplication(ascii);
+    return insertImplicitMultiplication(
+      ascii,
+      customFunctions: customFunctions,
+    );
   }
 
   /// Performs comprehensive real-time diagnostics on [raw], returning balanced
@@ -1223,7 +1245,7 @@ class HighPrecisionDecimal {
   /// if the expression contains functions or variables.
   static String? tryEvaluateExact(String source) {
     final normalized = ExpressionIntelligence.normalizeUnicode(source.trim());
-    if (normalized.isEmpty ||
+    if (normalized.isEmpty || normalized.length > 2048 ||
         !RegExp(r'^[0-9.\s+\-*/()]+$').hasMatch(normalized)) {
       return null;
     }

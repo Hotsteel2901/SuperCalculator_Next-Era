@@ -81,10 +81,10 @@ public class StatDistCalc {
                 return fCdf(x, params[0], params[1]);
             case BINOMIAL:
                 if (params.length < 2) return Double.NaN;
-                return binomialCdf((int) x, (int) params[0], params[1]);
+                return binomialCdf((int) Math.floor(x), (int) params[0], params[1]);
             case POISSON:
                 if (params.length < 1) return Double.NaN;
-                return poissonCdf((int) x, params[0]);
+                return poissonCdf((int) Math.floor(x), params[0]);
             default: return Double.NaN;
         }
     }
@@ -168,13 +168,11 @@ public class StatDistCalc {
     }
 
     private static double binomialCdf(int k, int n, double p) {
+        if (n < 0 || !Double.isFinite(p) || p < 0 || p > 1) return Double.NaN;
         if (k < 0) return 0.0;
-        if (k >= n) return 1.0;
-        double sum = 0.0;
-        for (int i = 0; i <= k; i++) {
-            sum += binomialPmf(i, n, p);
-        }
-        return Math.min(sum, 1.0);
+        if (k >= n || p == 0.0) return 1.0;
+        if (p == 1.0) return 0.0;
+        return incompleteBeta(n - (double) k, k + 1.0, 1 - p);
     }
 
     // --- Poisson distribution ---
@@ -187,12 +185,10 @@ public class StatDistCalc {
     }
 
     private static double poissonCdf(int k, double lambda) {
+        if (!Double.isFinite(lambda) || lambda < 0) return Double.NaN;
         if (k < 0) return 0.0;
-        double sum = 0.0;
-        for (int i = 0; i <= k; i++) {
-            sum += poissonPmf(i, lambda);
-        }
-        return Math.min(sum, 1.0);
+        if (lambda == 0.0) return 1.0;
+        return Math.max(0.0, Math.min(1.0, 1.0 - lowerIncompleteGamma(k + 1.0, lambda)));
     }
 
     // --- Helper functions ---

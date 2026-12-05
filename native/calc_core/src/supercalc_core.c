@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 /* Transitional declarations from the legacy implementation. The wrapper is
@@ -26,6 +27,7 @@ extern int ode_solve_rk4(const char* expression, double x0, double y0, double x_
 
 struct sc_context {
     uint32_t magic;
+    char error[256];
 };
 
 static int valid_context(const sc_context_t* context) {
@@ -40,8 +42,29 @@ static int finite_value(double value) {
     return isfinite(value) ? 1 : 0;
 }
 
-static int status_from_result(double value) {
-    return isfinite(value) ? SC_OK : SC_CALCULATION_ERROR;
+static int32_t finish(sc_context_t* context, int32_t status, const char* message) {
+    if (valid_context(context)) {
+        if (status == SC_OK) {
+            context->error[0] = '\0';
+        } else {
+            if (message == NULL || message[0] == '\0') {
+                message = get_last_error();
+            }
+            if (message == NULL || message[0] == '\0') {
+                message = "Native calculation failed.";
+            }
+            snprintf(context->error, sizeof(context->error), "%s", message);
+        }
+    }
+    return status;
+}
+
+static int32_t invalid_argument(sc_context_t* context) {
+    return finish(context, SC_INVALID_ARGUMENT, "Invalid calculation argument.");
+}
+
+static int32_t status_from_result(sc_context_t* context, double value) {
+    return finish(context, isfinite(value) ? SC_OK : SC_CALCULATION_ERROR, NULL);
 }
 
 SC_API int32_t sc_abi_version(void) {
@@ -62,9 +85,7 @@ SC_API void sc_context_destroy(sc_context_t* context) {
 }
 
 SC_API const char* sc_last_error(const sc_context_t* context) {
-    (void)context;
-    const char* message = get_last_error();
-    return message == NULL ? "Native calculation failed." : message;
+    return valid_context(context) ? context->error : "Invalid calculation context.";
 }
 
 SC_API int32_t sc_evaluate(
@@ -75,11 +96,11 @@ SC_API int32_t sc_evaluate(
     double* result) {
     if (!valid_context(context) || !valid_text(expression) || result == NULL ||
         !finite_value(x) || !finite_value(y)) {
-        return SC_INVALID_ARGUMENT;
+        return invalid_argument(context);
     }
     const double value = evaluate_xy(expression, x, y);
     *result = value;
-    return status_from_result(value);
+    return status_from_result(context, value);
 }
 
 SC_API int32_t sc_evaluate_array(
@@ -89,14 +110,14 @@ SC_API int32_t sc_evaluate_array(
     int32_t count,
     double* results) {
     if (!valid_context(context) || !valid_text(expression) || xs == NULL || results == NULL || count < 0) {
-        return SC_INVALID_ARGUMENT;
+        return invalid_argument(context);
     }
-    if (count == 0) return SC_OK;
-    if (!validate_expression(expression)) return SC_CALCULATION_ERROR;
+    if (count == 0) return finish(context, SC_OK, NULL);
+    if (!validate_expression(expression)) return finish(context, SC_CALCULATION_ERROR, NULL);
     /* Non-finite samples are valid plot discontinuities. The caller maps them
      * to gaps instead of failing the complete array operation. */
     evaluate_array(expression, xs, results, count);
-    return SC_OK;
+    return finish(context, SC_OK, NULL);
 }
 
 SC_API int32_t sc_evaluate_array_xy(
@@ -108,12 +129,12 @@ SC_API int32_t sc_evaluate_array_xy(
     double* results) {
     if (!valid_context(context) || !valid_text(expression) || xs == NULL ||
         ys == NULL || results == NULL || count < 0) {
-        return SC_INVALID_ARGUMENT;
+        return invalid_argument(context);
     }
-    if (count == 0) return SC_OK;
-    if (!validate_expression(expression)) return SC_CALCULATION_ERROR;
+    if (count == 0) return finish(context, SC_OK, NULL);
+    if (!validate_expression(expression)) return finish(context, SC_CALCULATION_ERROR, NULL);
     evaluate_xy_array(expression, xs, ys, results, count);
-    return SC_OK;
+    return finish(context, SC_OK, NULL);
 }
 
 SC_API int32_t sc_derivative(
@@ -124,11 +145,11 @@ SC_API int32_t sc_derivative(
     double* result) {
     if (!valid_context(context) || !valid_text(expression) || result == NULL ||
         !finite_value(x) || !finite_value(step) || step == 0.0) {
-        return SC_INVALID_ARGUMENT;
+        return invalid_argument(context);
     }
     const double value = derivative(expression, x, step);
     *result = value;
-    return status_from_result(value);
+    return status_from_result(context, value);
 }
 
 SC_API int32_t sc_derivative2(
@@ -139,11 +160,11 @@ SC_API int32_t sc_derivative2(
     double* result) {
     if (!valid_context(context) || !valid_text(expression) || result == NULL ||
         !finite_value(x) || !finite_value(step) || step == 0.0) {
-        return SC_INVALID_ARGUMENT;
+        return invalid_argument(context);
     }
     const double value = derivative2(expression, x, step);
     *result = value;
-    return status_from_result(value);
+    return status_from_result(context, value);
 }
 
 SC_API int32_t sc_integrate(
@@ -156,11 +177,11 @@ SC_API int32_t sc_integrate(
     if (!valid_context(context) || !valid_text(expression) || result == NULL ||
         !finite_value(a) || !finite_value(b) || !finite_value(tolerance) ||
         tolerance <= 0.0) {
-        return SC_INVALID_ARGUMENT;
+        return invalid_argument(context);
     }
     const double value = integrate_adaptive(expression, a, b, tolerance);
     *result = value;
-    return status_from_result(value);
+    return status_from_result(context, value);
 }
 
 SC_API int32_t sc_solve_bisection(
@@ -174,11 +195,11 @@ SC_API int32_t sc_solve_bisection(
     if (!valid_context(context) || !valid_text(expression) || result == NULL ||
         !finite_value(a) || !finite_value(b) || !finite_value(tolerance) ||
         tolerance <= 0.0 || max_iterations <= 0 || a >= b) {
-        return SC_INVALID_ARGUMENT;
+        return invalid_argument(context);
     }
     const double value = solve_bisection(expression, a, b, tolerance, max_iterations);
     *result = value;
-    return status_from_result(value);
+    return status_from_result(context, value);
 }
 
 SC_API int32_t sc_solve(
@@ -193,13 +214,13 @@ SC_API int32_t sc_solve(
     if (!valid_context(context) || !valid_text(expression) || result == NULL ||
         !finite_value(guess) || !finite_value(xmin) || !finite_value(xmax) ||
         !finite_value(tolerance) || tolerance <= 0.0 ||
-        max_iterations <= 0 || xmin > xmax) {
-        return SC_INVALID_ARGUMENT;
+        max_iterations <= 0 || xmin >= xmax) {
+        return invalid_argument(context);
     }
     const double value = solve_equation(
         expression, guess, xmin, xmax, tolerance, max_iterations);
     *result = value;
-    return status_from_result(value);
+    return status_from_result(context, value);
 }
 
 SC_API int32_t sc_ode_rk4(
@@ -213,18 +234,22 @@ SC_API int32_t sc_ode_rk4(
     double* out_y,
     int32_t max_out,
     int32_t* out_count) {
+    if (out_count != NULL) *out_count = 0;
     if (!valid_context(context) || !valid_text(expression) || out_x == NULL ||
         out_y == NULL || out_count == NULL || !finite_value(x0) ||
         !finite_value(y0) || !finite_value(x_end) || steps < 1 ||
-        steps > INT32_MAX - 1 || max_out < steps + 1) {
-        return SC_INVALID_ARGUMENT;
+        steps > 10000000) {
+        return invalid_argument(context);
+    }
+    if (max_out < steps + 1) {
+        return finish(context, SC_BUFFER_TOO_SMALL, "ODE output buffer too small.");
     }
     const int count = ode_solve_rk4(
         expression, x0, y0, x_end, steps, out_x, out_y, max_out);
     if (count < 0) {
         *out_count = 0;
-        return SC_CALCULATION_ERROR;
+        return finish(context, SC_CALCULATION_ERROR, NULL);
     }
     *out_count = count;
-    return SC_OK;
+    return finish(context, SC_OK, NULL);
 }

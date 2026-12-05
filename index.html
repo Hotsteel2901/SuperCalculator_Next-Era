@@ -37,6 +37,9 @@
                 ln: Math.log            /* natural log */
             };
             var MAX_DEPTH = 12;
+            var MAX_SOURCE_LENGTH = 2048;
+            var MAX_CUSTOM_CALLS = 4096;
+            var compiled = new Map();
 
             function tokenize(src) {
                 var toks = [], i = 0, n = src.length;
@@ -55,7 +58,9 @@
                                 j = k;
                             }
                         }
-                        toks.push({ t: 'num', v: parseFloat(src.slice(i, j)) });
+                        var number = Number(src.slice(i, j));
+                        if (!Number.isFinite(number)) throw new Error('Invalid number');
+                        toks.push({ t: 'num', v: number });
                         i = j; continue;
                     }
                     if (/[A-Za-z_]/.test(c)) {
@@ -102,8 +107,8 @@
 
                 function parseUnary() {
                     var t = peek();
-                    if (isOp(t, '-')) { next(); return { k: 'neg', a: parseExpr(2) }; }
-                    if (isOp(t, '+')) { next(); return parseUnary(); }
+                    if (isOp(t, '-')) { next(); return { k: 'neg', a: parseExpr(3) }; }
+                    if (isOp(t, '+')) { next(); return parseExpr(3); }
                     return parseAtom();
                 }
 
@@ -140,8 +145,11 @@
                 return ast;
             }
 
-            function run(expr, vars, depth) {
+            function run(expr, vars, depth, budget) {
                 depth = depth || 0;
+                budget = budget || { remaining: MAX_CUSTOM_CALLS };
+                var source = String(expr == null ? '' : expr);
+                if (source.length > MAX_SOURCE_LENGTH) return NaN;
 
                 function evaluate(node) {
                     switch (node.k) {
@@ -152,28 +160,42 @@
                         case 'neg': return -evaluate(node.a);
                         case 'bin': {
                             var a = evaluate(node.a), b = evaluate(node.b);
+                            if (!Number.isFinite(a) || !Number.isFinite(b)) return NaN;
                             switch (node.op) {
                                 case '+': return a + b;
                                 case '-': return a - b;
                                 case '*': return a * b;
-                                case '/': return a / b;
+                                case '/': return b === 0 ? NaN : a / b;
                                 case '%': return a % b;
-                                case '^': return Math.pow(a, b);
+                                case '^':
+                                    if (a < 0 && !Number.isInteger(b)) {
+                                        var inverse = 1 / b, nearest = Math.round(inverse);
+                                        if (Number.isSafeInteger(nearest) &&
+                                            Math.abs(inverse - nearest) < 1e-9 &&
+                                            Math.abs(nearest) % 2 === 1) return -Math.pow(-a, b);
+                                        return NaN;
+                                    }
+                                    return Math.pow(a, b);
                             }
                             return NaN;
                         }
                         case 'call': {
                             var argv = [];
                             for (var i = 0; i < node.args.length; i++) argv.push(evaluate(node.args[i]));
-                            if (typeof FUNCS[node.name] === 'function') return FUNCS[node.name](argv[0]);
+                            if (Object.prototype.hasOwnProperty.call(FUNCS, node.name)) {
+                                return argv.length === 1 && Number.isFinite(argv[0])
+                                    ? FUNCS[node.name](argv[0]) : NaN;
+                            }
                             var reg = window.customFuncs;
                             var custom = reg && (reg[node.raw] !== undefined ? reg[node.raw] : reg[node.name]);
-                            if (typeof custom === 'string' && depth < MAX_DEPTH) {
+                            if (typeof custom === 'string' && depth < MAX_DEPTH &&
+                                budget.remaining-- > 0 && argv.length >= 1 &&
+                                argv.length <= 2 && argv.every(Number.isFinite)) {
                                 return run(custom, {
                                     x: argv[0],
                                     y: argv.length > 1 ? argv[1] : 0,
                                     t: argv[0]
-                                }, depth + 1);
+                                }, depth + 1, budget);
                             }
                             return NaN;
                         }
@@ -182,7 +204,16 @@
                 }
 
                 try {
-                    return evaluate(parseAll(tokenize(String(expr == null ? '' : expr))));
+                    var ast = compiled.get(source);
+                    if (ast) {
+                        compiled.delete(source);
+                    } else {
+                        ast = parseAll(tokenize(source));
+                        if (compiled.size >= 128) compiled.delete(compiled.keys().next().value);
+                    }
+                    compiled.set(source, ast);
+                    var result = evaluate(ast);
+                    return Number.isFinite(result) ? result : NaN;
                 } catch (err) {
                     return NaN;
                 }

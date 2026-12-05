@@ -2,10 +2,12 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart';
 
 import '../compute/calculation_models.dart';
 import '../compute/computation.dart';
 import '../compute/computation_dispatcher.dart';
+import '../compute/expression_intelligence.dart';
 import 'calc_backend.dart';
 
 CalcBackend createCalcBackend() {
@@ -128,8 +130,13 @@ typedef _LastErrorNative = Pointer<Utf8> Function(Pointer<Void>);
 typedef _LastError = Pointer<Utf8> Function(Pointer<Void>);
 
 class FfiCalcBackend implements CalcBackend {
-  FfiCalcBackend._({required DynamicLibrary library, required this._context})
-    : _evaluate = library.lookupFunction<_EvaluateNative, _Evaluate>(
+  FfiCalcBackend._({
+    required DynamicLibrary library,
+    required this._context,
+    required bool workerMode,
+  })
+    : _workerMode = workerMode,
+      _evaluate = library.lookupFunction<_EvaluateNative, _Evaluate>(
         'sc_evaluate',
       ),
       _evaluateArray = library
@@ -155,6 +162,33 @@ class FfiCalcBackend implements CalcBackend {
       );
 
   final Pointer<Void> _context;
+  final bool _workerMode;
+  static const _fallback = DartCalcBackend();
+  static const _nativeNames = <String>{
+    'x', 'y', 'pi', 'e', 'sin', 'cos', 'tan', 'log', 'ln', 'log10',
+    'sqrt', 'cbrt', 'exp', 'abs', 'floor', 'ceil', 'asin', 'acos', 'atan',
+    'sinh', 'cosh', 'tanh',
+  };
+  static final _nativeTokens = RegExp(
+    r'(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|([a-zA-Z_][a-zA-Z_0-9]*)|([^+*/^().\s0-9-])',
+  );
+
+  // ABI v2 implements a subset of the Dart language. Route extended syntax
+  // (including Gamma factorial and Euclidean modulo) to the same engine on
+  // every platform rather than returning partial or inconsistent results.
+  static String? _nativeExpression(String expression) {
+    if (expression.length > 2048) return null;
+    final normalized = ExpressionIntelligence.normalize(expression);
+    if (normalized.length > 2048) return null;
+    for (final token in _nativeTokens.allMatches(normalized)) {
+      final identifier = token.group(1);
+      if (token.group(2) != null ||
+          (identifier != null && !_nativeNames.contains(identifier.toLowerCase()))) {
+        return null;
+      }
+    }
+    return normalized;
+  }
   final _Evaluate _evaluate;
   final _EvaluateArray _evaluateArray;
   final _Scalar _derivative;
@@ -166,7 +200,7 @@ class FfiCalcBackend implements CalcBackend {
   final _LastError _lastError;
   bool _disposed = false;
 
-  static FfiCalcBackend open() {
+  static FfiCalcBackend open({bool workerMode = false}) {
     final library = DynamicLibrary.open(_libraryName());
     final abiVersion = library.lookupFunction<_AbiVersionNative, _AbiVersion>(
       'sc_abi_version',
@@ -177,11 +211,23 @@ class FfiCalcBackend implements CalcBackend {
     final create = library.lookupFunction<_ContextCreateNative, _ContextCreate>(
       'sc_context_create',
     );
+    final destroy = library.lookupFunction<_ContextDestroyNative, _ContextDestroy>(
+      'sc_context_destroy',
+    );
     final context = create();
     if (context == nullptr) {
       throw StateError('Could not create native calculation context.');
     }
-    return FfiCalcBackend._(library: library, context: context);
+    try {
+      return FfiCalcBackend._(
+        library: library,
+        context: context,
+        workerMode: workerMode,
+      );
+    } catch (_) {
+      destroy(context);
+      rethrow;
+    }
   }
 
   @override
@@ -196,7 +242,9 @@ class FfiCalcBackend implements CalcBackend {
     if (_disposed) {
       return _closedResult();
     }
-    final expressionPointer = expression.toNativeUtf8();
+    final normalized = _nativeExpression(expression);
+    if (normalized == null) return _fallback.evaluate(expression, x, y);
+    final expressionPointer = normalized.toNativeUtf8();
     final output = calloc<Double>();
     try {
       final status = _evaluate(_context, expressionPointer, x, y, output);
@@ -215,7 +263,12 @@ class FfiCalcBackend implements CalcBackend {
     if (_disposed || xs.isEmpty) {
       return <double?>[];
     }
-    final expressionPointer = expression.toNativeUtf8();
+    final normalized = _nativeExpression(expression);
+    if (normalized == null) return _fallback.evaluateArray(expression, xs);
+    if (!_workerMode && xs.length >= 2048) {
+      return compute(_nativeArrayTask, (expression, xs));
+    }
+    final expressionPointer = normalized.toNativeUtf8();
     final input = calloc<Double>(xs.length);
     final output = calloc<Double>(xs.length);
     try {
@@ -331,10 +384,14 @@ class FfiCalcBackend implements CalcBackend {
     if (_disposed) {
       return _closedResult();
     }
+    final normalized = _nativeExpression(expression);
+    if (normalized == null) {
+      return _fallback.derivative(expression, x, step: step, second: second);
+    }
     return _callScalar(
-      expression,
+      normalized,
       x,
-      step ?? 1e-6 * (x.abs() + 1),
+      step ?? (second ? 1e-4 : 1e-5) * (x.abs() + 1),
       second ? _derivative2 : _derivative,
     );
   }
@@ -349,7 +406,14 @@ class FfiCalcBackend implements CalcBackend {
     if (_disposed) {
       return _closedResult();
     }
-    final expressionPointer = expression.toNativeUtf8();
+    final normalized = _nativeExpression(expression);
+    if (normalized == null) {
+      return _fallback.integrate(expression, a, b, tolerance: tolerance);
+    }
+    if (!_workerMode) {
+      return compute(_nativeIntegralTask, (expression, a, b, tolerance));
+    }
+    final expressionPointer = normalized.toNativeUtf8();
     final output = calloc<Double>();
     try {
       final status = _integrate(
@@ -605,7 +669,24 @@ class FfiCalcBackend implements CalcBackend {
     if (_disposed) {
       return _closedResult();
     }
-    final expressionPointer = expression.toNativeUtf8();
+    final normalized = _nativeExpression(expression);
+    if (normalized == null || maxIterations < 1 || maxIterations > 100000) {
+      return _fallback.solve(
+        expression,
+        guess: guess,
+        minimum: minimum,
+        maximum: maximum,
+        tolerance: tolerance,
+        maxIterations: maxIterations,
+      );
+    }
+    if (!_workerMode) {
+      return compute(
+        _nativeSolveTask,
+        (expression, guess, minimum, maximum, tolerance, maxIterations),
+      );
+    }
+    final expressionPointer = normalized.toNativeUtf8();
     final output = calloc<Double>();
     try {
       final status = _solve(
@@ -644,14 +725,25 @@ class FfiCalcBackend implements CalcBackend {
         method: method,
       );
     }
-    if (_disposed || steps < 1) {
+    if (_disposed || steps < 1 || steps > 100000 ||
+        !x0.isFinite || !y0.isFinite || !xEnd.isFinite ||
+        !(xEnd - x0).isFinite) {
       return const CalcOdeSolution(
         xs: <double>[],
         ys: <double?>[],
         method: 'RK4',
       );
     }
-    final expressionPointer = expression.toNativeUtf8();
+    final normalized = _nativeExpression(expression);
+    if (normalized == null) {
+      return _fallback.solveOde(
+        expression, x0: x0, y0: y0, xEnd: xEnd, steps: steps,
+      );
+    }
+    if (!_workerMode) {
+      return compute(_nativeOdeTask, (expression, x0, y0, xEnd, steps));
+    }
+    final expressionPointer = normalized.toNativeUtf8();
     final xs = calloc<Double>(steps + 1);
     final ys = calloc<Double>(steps + 1);
     final count = calloc<Int32>();
@@ -937,9 +1029,8 @@ class FfiCalcBackend implements CalcBackend {
 
   String _readLastError() {
     final pointer = _lastError(_context);
-    return pointer == nullptr
-        ? 'Native calculation failed.'
-        : pointer.toDartString();
+    final message = pointer == nullptr ? '' : pointer.toDartString();
+    return message.isEmpty ? 'Native calculation failed.' : message;
   }
 
   @override
@@ -977,3 +1068,53 @@ class FfiCalcBackend implements CalcBackend {
     return fileName;
   }
 }
+
+// Each worker creates and destroys its own FFI context. Only plain Dart values
+// cross isolate boundaries; native pointers never leave the worker.
+Future<T> _withNativeWorker<T>(Future<T> Function(CalcBackend) operation) async {
+  CalcBackend backend;
+  try {
+    backend = FfiCalcBackend.open(workerMode: true);
+  } catch (_) {
+    backend = const DartCalcBackend();
+  }
+  try {
+    return await operation(backend);
+  } finally {
+    backend.dispose();
+  }
+}
+
+Future<List<double?>> _nativeArrayTask((String, List<double>) task) =>
+    _withNativeWorker((backend) => backend.evaluateArray(task.$1, task.$2));
+
+Future<CalcEvaluation> _nativeIntegralTask(
+  (String, double, double, double) task,
+) => _withNativeWorker(
+  (backend) => backend.integrate(task.$1, task.$2, task.$3, tolerance: task.$4),
+);
+
+Future<CalcEvaluation> _nativeSolveTask(
+  (String, double, double, double, double, int) task,
+) => _withNativeWorker(
+  (backend) => backend.solve(
+    task.$1,
+    guess: task.$2,
+    minimum: task.$3,
+    maximum: task.$4,
+    tolerance: task.$5,
+    maxIterations: task.$6,
+  ),
+);
+
+Future<CalcOdeSolution> _nativeOdeTask(
+  (String, double, double, double, int) task,
+) => _withNativeWorker(
+  (backend) => backend.solveOde(
+    task.$1,
+    x0: task.$2,
+    y0: task.$3,
+    xEnd: task.$4,
+    steps: task.$5,
+  ),
+);

@@ -1573,7 +1573,7 @@ class CalcEngine:
         Returns a flat list of n_cols * n_rows values in row-major order
         (y varies first), or None on error.
         """
-        if n_cols < 2 or n_rows < 2:
+        if n_cols < 2 or n_rows < 2 or n_cols * n_rows > 10_000_000:
             return None
         total = n_cols * n_rows
         buf = (ctypes.c_double * total)()
@@ -1595,7 +1595,7 @@ class CalcEngine:
             'py': flat list of Q values (n_cols * n_rows, row-major)
         Returns None on error.
         """
-        if n_cols < 2 or n_rows < 2:
+        if n_cols < 2 or n_rows < 2 or n_cols * n_rows > 10_000_000:
             return None
         total = n_cols * n_rows
         buf_p = (ctypes.c_double * total)()
@@ -1622,7 +1622,9 @@ class CalcEngine:
         Duplicate entries are summed.
         """
         nnz = len(vals)
-        if nnz == 0 or n_rows <= 0 or n_cols <= 0:
+        if (nnz == 0 or len(rows) != nnz or len(cols) != nnz
+                or not (0 < n_rows <= 1_000_000 and 0 < n_cols <= 1_000_000)
+                or n_rows * n_cols > 10_000_000):
             return None
         arr_rows = (ctypes.c_int * nnz)(*rows)
         arr_cols = (ctypes.c_int * nnz)(*cols)
@@ -1631,9 +1633,11 @@ class CalcEngine:
         if not ptr:
             return None
         total = n_rows * n_cols
-        dense = (ctypes.c_double * total)()
-        rc = _lib.sparse_to_dense(ptr, dense, total)
-        _lib.sparse_matrix_free(ptr)
+        try:
+            dense = (ctypes.c_double * total)()
+            rc = _lib.sparse_to_dense(ptr, dense, total)
+        finally:
+            _lib.sparse_matrix_free(ptr)
         if rc != 0:
             return None
         return list(dense)
@@ -1647,19 +1651,23 @@ class CalcEngine:
         Returns a list of n_rows values, or None on error.
         """
         nnz = len(vals)
-        if nnz == 0 or n_rows <= 0:
+        if (nnz == 0 or len(rows) != nnz or len(cols) != nnz
+                or not (0 < n_rows <= 1_000_000 and 0 < n_cols <= 1_000_000)
+                or len(x) != n_cols):
             return None
         n = len(x)
         arr_rows = (ctypes.c_int * nnz)(*rows)
         arr_cols = (ctypes.c_int * nnz)(*cols)
         arr_vals = (ctypes.c_double * nnz)(*vals)
         arr_x = (ctypes.c_double * n)(*x)
-        arr_y = (ctypes.c_double * n)()
+        arr_y = (ctypes.c_double * n_rows)()
         ptr = _lib.sparse_from_triplets(n_rows, n_cols, arr_rows, arr_cols, arr_vals, nnz)
         if not ptr:
             return None
-        rc = _lib.sparse_spmv(ptr, arr_x, arr_y, n)
-        _lib.sparse_matrix_free(ptr)
+        try:
+            rc = _lib.sparse_spmv(ptr, arr_x, arr_y, n)
+        finally:
+            _lib.sparse_matrix_free(ptr)
         if rc != 0:
             return None
         return list(arr_y)
@@ -1674,7 +1682,8 @@ class CalcEngine:
         A is specified by COO triplets. Returns the solution vector or None on error.
         """
         nnz = len(vals)
-        if nnz == 0 or n_rows <= 0:
+        if (nnz == 0 or len(rows) != nnz or len(cols) != nnz
+                or not (0 < n_rows <= 1_000_000 and n_rows == n_cols == len(b))):
             return None
         n = len(b)
         arr_rows = (ctypes.c_int * nnz)(*rows)
@@ -1686,8 +1695,10 @@ class CalcEngine:
         ptr = _lib.sparse_from_triplets(n_rows, n_cols, arr_rows, arr_cols, arr_vals, nnz)
         if not ptr:
             return None
-        rc = _lib.sparse_solve_cg(ptr, arr_b, arr_x0, max_iter, tol, arr_x, n)
-        _lib.sparse_matrix_free(ptr)
+        try:
+            rc = _lib.sparse_solve_cg(ptr, arr_b, arr_x0, max_iter, tol, arr_x, n)
+        finally:
+            _lib.sparse_matrix_free(ptr)
         if rc < 0:
             return None
         return list(arr_x)

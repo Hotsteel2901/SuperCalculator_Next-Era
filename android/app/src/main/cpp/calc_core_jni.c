@@ -1638,6 +1638,7 @@ Java_com_supercalc_CalcEngine_contourGridEval(JNIEnv* env, jclass clazz,
                                                jstring expr, jdouble xMin, jdouble xMax,
                                                jdouble yMin, jdouble yMax,
                                                jint nCols, jint nRows) {
+    if (nCols < 2 || nRows < 2 || nCols > 10000000 / nRows) return NULL;
     const char* str = (*env)->GetStringUTFChars(env, expr, NULL);
     if (!str) return NULL;
 
@@ -1672,6 +1673,7 @@ Java_com_supercalc_CalcEngine_vectorFieldGridEval(JNIEnv* env, jclass clazz,
                                                    jdouble xMin, jdouble xMax,
                                                    jdouble yMin, jdouble yMax,
                                                    jint nCols, jint nRows) {
+    if (nCols < 2 || nRows < 2 || nCols > 10000000 / nRows) return NULL;
     const char* strP = (*env)->GetStringUTFChars(env, exprP, NULL);
     const char* strQ = (*env)->GetStringUTFChars(env, exprQ, NULL);
     if (!strP || !strQ) {
@@ -1709,6 +1711,9 @@ Java_com_supercalc_CalcEngine_vectorFieldGridEval(JNIEnv* env, jclass clazz,
                 }
                 (*env)->SetDoubleArrayRegion(env, jresult, 0, 2 * total, flat);
                 free(flat);
+            } else {
+                (*env)->DeleteLocalRef(env, jresult);
+                jresult = NULL;
             }
         }
     }
@@ -1737,6 +1742,7 @@ Java_com_supercalc_CalcEngine_sparseFromTriplets(JNIEnv* env, jclass clazz,
                                                   jint nRows, jint nCols,
                                                   jintArray rows, jintArray cols,
                                                   jdoubleArray vals) {
+    if (!rows || !cols || !vals || nRows < 1 || nCols < 1 || nRows > 10000000 / nCols) return NULL;
     jsize nnz = (*env)->GetArrayLength(env, vals);
     if ((*env)->GetArrayLength(env, rows) != nnz || (*env)->GetArrayLength(env, cols) != nnz) {
         return NULL;
@@ -1767,8 +1773,9 @@ Java_com_supercalc_CalcEngine_sparseFromTriplets(JNIEnv* env, jclass clazz,
         sparse_matrix_free(m);
         return NULL;
     }
-    sparse_to_dense(m, dense, total);
+    int rc = sparse_to_dense(m, dense, total);
     sparse_matrix_free(m);
+    if (rc != 0) { free(dense); return NULL; }
 
     jdoubleArray result = (*env)->NewDoubleArray(env, total);
     if (result) {
@@ -1783,6 +1790,7 @@ Java_com_supercalc_CalcEngine_sparseSpmv(JNIEnv* env, jclass clazz,
                                           jint nRows, jint nCols,
                                           jintArray rows, jintArray cols,
                                           jdoubleArray vals, jdoubleArray x) {
+    if (!rows || !cols || !vals || !x || nRows < 1 || nCols < 1) return NULL;
     jsize nnz = (*env)->GetArrayLength(env, vals);
     jsize n = (*env)->GetArrayLength(env, x);
     if ((*env)->GetArrayLength(env, rows) != nnz || (*env)->GetArrayLength(env, cols) != nnz) {
@@ -1819,10 +1827,10 @@ Java_com_supercalc_CalcEngine_sparseSpmv(JNIEnv* env, jclass clazz,
         return NULL;
     }
 
-    sparse_spmv(m, x_data, y_out, (int)n);
+    int rc = sparse_spmv(m, x_data, y_out, (int)n);
     (*env)->ReleaseDoubleArrayElements(env, x, x_data, JNI_ABORT);
 
-    jdoubleArray result = (*env)->NewDoubleArray(env, nRows);
+    jdoubleArray result = rc == 0 ? (*env)->NewDoubleArray(env, nRows) : NULL;
     if (result) {
         (*env)->SetDoubleArrayRegion(env, result, 0, nRows, y_out);
     }
@@ -1838,6 +1846,7 @@ Java_com_supercalc_CalcEngine_sparseSolveCg(JNIEnv* env, jclass clazz,
                                              jintArray rows, jintArray cols,
                                              jdoubleArray vals, jdoubleArray b,
                                              jint maxIter, jdouble tol) {
+    if (!rows || !cols || !vals || !b || nRows < 1 || nRows != nCols) return NULL;
     jsize nnz = (*env)->GetArrayLength(env, vals);
     jsize n = (*env)->GetArrayLength(env, b);
     if ((*env)->GetArrayLength(env, rows) != nnz || (*env)->GetArrayLength(env, cols) != nnz) {
