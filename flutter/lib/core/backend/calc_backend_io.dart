@@ -130,12 +130,11 @@ typedef _LastErrorNative = Pointer<Utf8> Function(Pointer<Void>);
 typedef _LastError = Pointer<Utf8> Function(Pointer<Void>);
 
 class FfiCalcBackend implements CalcBackend {
-  FfiCalcBackend._({
+  FfiCalcBackend._(
+    this._workerMode, {
     required DynamicLibrary library,
     required this._context,
-    required bool workerMode,
-  }) : _workerMode = workerMode,
-       _evaluate = library.lookupFunction<_EvaluateNative, _Evaluate>(
+  }) : _evaluate = library.lookupFunction<_EvaluateNative, _Evaluate>(
          'sc_evaluate',
        ),
        _evaluateArray = library
@@ -242,9 +241,9 @@ class FfiCalcBackend implements CalcBackend {
     }
     try {
       return FfiCalcBackend._(
+        workerMode,
         library: library,
         context: context,
-        workerMode: workerMode,
       );
     } catch (_) {
       destroy(context);

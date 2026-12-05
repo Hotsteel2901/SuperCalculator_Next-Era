@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/design_tokens.dart';
 import '../../app/theme/monet.dart';
-import '../../core/compute/computation.dart';
 import '../../core/compute/expression_intelligence.dart';
 import '../../core/history/history_repository.dart';
 import '../plotting/calculator_controller.dart';

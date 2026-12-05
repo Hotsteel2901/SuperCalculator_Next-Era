@@ -1754,8 +1754,9 @@ class DartComputation {
           : double.nan;
       if (!derivative.isFinite || derivative == 0) break;
       final next = x - fx / derivative;
-      if (!next.isFinite || next < minimum || next > maximum || next == x)
+      if (!next.isFinite || next < minimum || next > maximum || next == x) {
         break;
+      }
       x = next;
     }
 
@@ -2544,8 +2545,9 @@ class DartComputation {
             trials > 1000000 ||
             trials != trials.floorToDouble() ||
             p < 0 ||
-            p > 1)
+            p > 1) {
           return null;
+        }
         if (x < 0 || x > trials || x != x.floorToDouble()) return 0;
         final n = trials.toInt();
         final k = x.toInt();
@@ -2613,8 +2615,9 @@ class DartComputation {
             trials > 1000000 ||
             trials != trials.floorToDouble() ||
             p < 0 ||
-            p > 1)
+            p > 1) {
           return null;
+        }
         if (x < 0) return 0;
         if (x >= trials || p == 0) return 1;
         if (p == 1) return 0;
@@ -2647,8 +2650,9 @@ class DartComputation {
     if (normalized == 'binomial' || normalized == 'poisson') {
       if (probability == 0) return 0;
       if (normalized == 'poisson' &&
-          (parameters['lambda'] ?? parameters['lam'] ?? 1) == 0)
+          (parameters['lambda'] ?? parameters['lam'] ?? 1) == 0) {
         return 0;
+      }
       if (probability == 1) {
         if (normalized == 'poisson') return double.infinity;
         return (parameters['p'] ?? .5) == 0 ? 0 : parameters['n'] ?? 1;
@@ -2695,8 +2699,9 @@ class DartComputation {
     for (var i = 0; i < 128; i++) {
       final lower = distributionCdf(name, low, parameters);
       final upper = distributionCdf(name, high, parameters);
-      if (lower == null || upper == null || !lower.isFinite || !upper.isFinite)
+      if (lower == null || upper == null || !lower.isFinite || !upper.isFinite) {
         return null;
+      }
       if (lower <= probability && upper >= probability) {
         for (var iteration = 0; iteration < 100; iteration++) {
           final middle = low * .5 + high * .5;
@@ -3452,12 +3457,14 @@ class DartComputation {
         rhs.any((value) => !value.isFinite) ||
         !tolerance.isFinite ||
         tolerance <= 0 ||
-        maxIterations < 1)
+        maxIterations < 1) {
       return null;
+    }
     if (initial != null &&
         (initial.length != matrix.columns ||
-            initial.any((value) => !value.isFinite)))
+            initial.any((value) => !value.isFinite))) {
       return null;
+    }
     final x = initial == null
         ? List<double>.filled(matrix.rows, 0)
         : List<double>.from(initial);
