@@ -240,11 +240,7 @@ class FfiCalcBackend implements CalcBackend {
       throw StateError('Could not create native calculation context.');
     }
     try {
-      return FfiCalcBackend._(
-        workerMode,
-        library: library,
-        context: context,
-      );
+      return FfiCalcBackend._(workerMode, library: library, context: context);
     } catch (_) {
       destroy(context);
       rethrow;

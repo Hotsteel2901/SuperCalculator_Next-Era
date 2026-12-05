@@ -2699,7 +2699,10 @@ class DartComputation {
     for (var i = 0; i < 128; i++) {
       final lower = distributionCdf(name, low, parameters);
       final upper = distributionCdf(name, high, parameters);
-      if (lower == null || upper == null || !lower.isFinite || !upper.isFinite) {
+      if (lower == null ||
+          upper == null ||
+          !lower.isFinite ||
+          !upper.isFinite) {
         return null;
       }
       if (lower <= probability && upper >= probability) {
