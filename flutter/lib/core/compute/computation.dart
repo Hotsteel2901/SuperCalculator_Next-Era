@@ -26,6 +26,7 @@ class ExpressionEngine {
       throw const FormatException('表达式过长（最多 2048 字符）。');
     }
   }
+
   static final LinkedHashMap<String, CompiledExpression> _cache =
       LinkedHashMap<String, CompiledExpression>();
 
@@ -69,6 +70,7 @@ class ExpressionEngine {
       _checkLength(result);
       return result;
     }
+
     final normalized = normalize(source);
     final normalizedDefs = <String, String>{
       for (final entry in definitions.entries)
@@ -493,7 +495,8 @@ class _ExpressionCompiler {
     Set<String>? compilingDefinitions,
     Map<String, _ExpressionNode>? compiledDefinitions,
   }) : _compilingDefinitions = <String>{...?compilingDefinitions},
-       _compiledDefinitions = compiledDefinitions ?? <String, _ExpressionNode>{};
+       _compiledDefinitions =
+           compiledDefinitions ?? <String, _ExpressionNode>{};
 
   final String source;
   final Map<String, String> definitions;
@@ -679,12 +682,14 @@ class _ExpressionCompiler {
         throw FormatException('自定义函数 $identifier 存在循环递归定义。');
       }
       try {
-        final body = _compiledDefinitions[identifier] ?? _ExpressionCompiler(
-          customBody,
-          definitions: definitions,
-          compilingDefinitions: _compilingDefinitions,
-          compiledDefinitions: _compiledDefinitions,
-        ).parse();
+        final body =
+            _compiledDefinitions[identifier] ??
+            _ExpressionCompiler(
+              customBody,
+              definitions: definitions,
+              compilingDefinitions: _compilingDefinitions,
+              compiledDefinitions: _compiledDefinitions,
+            ).parse();
         _compiledDefinitions[identifier] = body;
         return _CustomFunctionNode(identifier, args.first, body);
       } finally {
@@ -762,7 +767,8 @@ class _ExpressionCompiler {
     final before = position;
     _skipSpaces();
     if (position + word.length <= source.length &&
-        source.substring(position, position + word.length).toLowerCase() == word) {
+        source.substring(position, position + word.length).toLowerCase() ==
+            word) {
       final end = position + word.length;
       if (end == source.length || !_isIdentifierPart(source[end])) {
         position = end;
@@ -1720,9 +1726,14 @@ class DartComputation {
     double tolerance = 1e-10,
     int maxIterations = 100,
   }) {
-    if (!guess.isFinite || !minimum.isFinite || !maximum.isFinite ||
-        !tolerance.isFinite || minimum >= maximum || tolerance <= 0 ||
-        maxIterations < 1 || maxIterations > 100000) {
+    if (!guess.isFinite ||
+        !minimum.isFinite ||
+        !maximum.isFinite ||
+        !tolerance.isFinite ||
+        minimum >= maximum ||
+        tolerance <= 0 ||
+        maxIterations < 1 ||
+        maxIterations > 100000) {
       return null;
     }
     final function = ExpressionEngine.compile(expression);
@@ -1743,7 +1754,8 @@ class DartComputation {
           : double.nan;
       if (!derivative.isFinite || derivative == 0) break;
       final next = x - fx / derivative;
-      if (!next.isFinite || next < minimum || next > maximum || next == x) break;
+      if (!next.isFinite || next < minimum || next > maximum || next == x)
+        break;
       x = next;
     }
 
@@ -1816,8 +1828,12 @@ class DartComputation {
     required double xEnd,
     int steps = 200,
   }) {
-    if (steps < 1 || steps > 100000 || !x0.isFinite ||
-        !xEnd.isFinite || !y0.isFinite || !(xEnd - x0).isFinite) {
+    if (steps < 1 ||
+        steps > 100000 ||
+        !x0.isFinite ||
+        !xEnd.isFinite ||
+        !y0.isFinite ||
+        !(xEnd - x0).isFinite) {
       return const CalcOdeSolution(
         xs: <double>[],
         ys: <double?>[],
@@ -1858,8 +1874,12 @@ class DartComputation {
     int steps = 200,
     String method = 'RK4',
   }) {
-    if (steps < 1 || steps > 100000 || !x0.isFinite ||
-        !xEnd.isFinite || !y0.isFinite || !(xEnd - x0).isFinite) {
+    if (steps < 1 ||
+        steps > 100000 ||
+        !x0.isFinite ||
+        !xEnd.isFinite ||
+        !y0.isFinite ||
+        !(xEnd - x0).isFinite) {
       return const CalcOdeSolution(
         xs: <double>[],
         ys: <double?>[],
@@ -2000,7 +2020,8 @@ class DartComputation {
         right.any((value) => !value.isFinite)) {
       throw const FormatException('卷积输入必须为有限数值。');
     }
-    if (left.length > 1000000 || right.length > 1000000 ||
+    if (left.length > 1000000 ||
+        right.length > 1000000 ||
         left.length * right.length > 100000000) {
       throw const FormatException('卷积计算规模过大。');
     }
@@ -2495,8 +2516,10 @@ class DartComputation {
           return shape == 1 ? .5 : (shape > 1 ? 0 : double.infinity);
         }
         return math.exp(
-          (shape - 1) * math.log(x) - x / 2 -
-              shape * math.ln2 - _logGamma(shape),
+          (shape - 1) * math.log(x) -
+              x / 2 -
+              shape * math.ln2 -
+              _logGamma(shape),
         );
       case 'f':
         final d1 = parameters['d1'] ?? 1;
@@ -2517,8 +2540,12 @@ class DartComputation {
       case 'binomial':
         final trials = parameters['n'] ?? 1;
         final p = parameters['p'] ?? .5;
-        if (trials < 0 || trials > 1000000 || trials != trials.floorToDouble() ||
-            p < 0 || p > 1) return null;
+        if (trials < 0 ||
+            trials > 1000000 ||
+            trials != trials.floorToDouble() ||
+            p < 0 ||
+            p > 1)
+          return null;
         if (x < 0 || x > trials || x != x.floorToDouble()) return 0;
         final n = trials.toInt();
         final k = x.toInt();
@@ -2582,8 +2609,12 @@ class DartComputation {
       case 'binomial':
         final trials = parameters['n'] ?? 1;
         final p = parameters['p'] ?? .5;
-        if (trials < 0 || trials > 1000000 || trials != trials.floorToDouble() ||
-            p < 0 || p > 1) return null;
+        if (trials < 0 ||
+            trials > 1000000 ||
+            trials != trials.floorToDouble() ||
+            p < 0 ||
+            p > 1)
+          return null;
         if (x < 0) return 0;
         if (x >= trials || p == 0) return 1;
         if (p == 1) return 0;
@@ -2596,7 +2627,8 @@ class DartComputation {
         if (lambda == 0) return 1;
         // P(X <= k) = Q(k + 1, lambda), avoiding a loop over every k.
         return (1 - _regularizedGamma(x.floorToDouble() + 1, lambda))
-            .clamp(0, 1).toDouble();
+            .clamp(0, 1)
+            .toDouble();
       default:
         return null;
     }
@@ -2615,7 +2647,8 @@ class DartComputation {
     if (normalized == 'binomial' || normalized == 'poisson') {
       if (probability == 0) return 0;
       if (normalized == 'poisson' &&
-          (parameters['lambda'] ?? parameters['lam'] ?? 1) == 0) return 0;
+          (parameters['lambda'] ?? parameters['lam'] ?? 1) == 0)
+        return 0;
       if (probability == 1) {
         if (normalized == 'poisson') return double.infinity;
         return (parameters['p'] ?? .5) == 0 ? 0 : parameters['n'] ?? 1;
@@ -2623,7 +2656,10 @@ class DartComputation {
       var low = 0;
       var high = normalized == 'binomial'
           ? (parameters['n'] ?? 1).toInt()
-          : math.max(1, ((parameters['lambda'] ?? parameters['lam'] ?? 1) * 2).ceil());
+          : math.max(
+              1,
+              ((parameters['lambda'] ?? parameters['lam'] ?? 1) * 2).ceil(),
+            );
       while ((distributionCdf(name, high.toDouble(), parameters) ?? 0) <
           probability) {
         if (normalized == 'binomial' || high >= 10000000) return null;
@@ -2642,8 +2678,10 @@ class DartComputation {
       return low.toDouble();
     }
 
-    final twoSided = normalized == 'normal' ||
-        normalized == 't' || normalized == 'student-t';
+    final twoSided =
+        normalized == 'normal' ||
+        normalized == 't' ||
+        normalized == 'student-t';
     if (probability == 0) {
       return twoSided ? double.negativeInfinity : 0;
     }
@@ -2657,8 +2695,8 @@ class DartComputation {
     for (var i = 0; i < 128; i++) {
       final lower = distributionCdf(name, low, parameters);
       final upper = distributionCdf(name, high, parameters);
-      if (lower == null || upper == null ||
-          !lower.isFinite || !upper.isFinite) return null;
+      if (lower == null || upper == null || !lower.isFinite || !upper.isFinite)
+        return null;
       if (lower <= probability && upper >= probability) {
         for (var iteration = 0; iteration < 100; iteration++) {
           final middle = low * .5 + high * .5;
@@ -3409,11 +3447,17 @@ class DartComputation {
     int maxIterations = 1000,
     double tolerance = 1e-10,
   }) {
-    if (matrix.rows != matrix.columns || rhs.length != matrix.rows ||
-        rhs.any((value) => !value.isFinite) || !tolerance.isFinite ||
-        tolerance <= 0 || maxIterations < 1) return null;
-    if (initial != null && (initial.length != matrix.columns ||
-        initial.any((value) => !value.isFinite))) return null;
+    if (matrix.rows != matrix.columns ||
+        rhs.length != matrix.rows ||
+        rhs.any((value) => !value.isFinite) ||
+        !tolerance.isFinite ||
+        tolerance <= 0 ||
+        maxIterations < 1)
+      return null;
+    if (initial != null &&
+        (initial.length != matrix.columns ||
+            initial.any((value) => !value.isFinite)))
+      return null;
     final x = initial == null
         ? List<double>.filled(matrix.rows, 0)
         : List<double>.from(initial);
@@ -3665,8 +3709,9 @@ class DartComputation {
         sum += term;
         if (term.abs() < sum.abs() * 1e-14) {
           return (sum *
-              math.exp(-value + shape * math.log(value) - _logGamma(shape)))
-              .clamp(0, 1).toDouble();
+                  math.exp(-value + shape * math.log(value) - _logGamma(shape)))
+              .clamp(0, 1)
+              .toDouble();
         }
       }
       return double.nan;

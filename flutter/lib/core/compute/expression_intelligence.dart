@@ -244,9 +244,8 @@ abstract final class ExpressionIntelligence {
           buffer.write('sqrt');
         } else {
           final rest = raw.substring(i + 1);
-          final match = RegExp(
-            r'^([0-9]+(?:\.[0-9]+)?|[A-Za-z_][A-Za-z0-9_]*)',
-          ).firstMatch(rest);
+          final match = RegExp(r'^([0-9]+(?:\.[0-9]+)?|[A-Za-z_][A-Za-z0-9_]*)')
+              .firstMatch(rest);
           if (match != null) {
             buffer.write('sqrt(${match.group(1)})');
             i += match.group(1)!.length;
@@ -327,8 +326,7 @@ abstract final class ExpressionIntelligence {
         prev.kind == _TokKind.number ||
         prev.kind == _TokKind.rparen ||
         prev.kind == _TokKind.factorial ||
-        (prev.kind == _TokKind.ident &&
-            !isFunction(prev.text));
+        (prev.kind == _TokKind.ident && !isFunction(prev.text));
     final nextCanStartFactor =
         next.kind == _TokKind.lparen ||
         next.kind == _TokKind.ident ||
@@ -567,9 +565,8 @@ abstract final class ExpressionIntelligence {
     }
 
     // 6. Empty parentheses `fn()` -> `fn(x)`
-    final emptyCall = RegExp(
-      r'([A-Za-z_][A-Za-z0-9_]*)\(\s*\)',
-    ).firstMatch(asciiOnly);
+    final emptyCall = RegExp(r'([A-Za-z_][A-Za-z0-9_]*)\(\s*\)')
+        .firstMatch(asciiOnly);
     if (emptyCall != null) {
       final fn = emptyCall.group(1)!;
       final defaultArg = mode == 'parametric' || mode == 'polar' ? 't' : 'x';
@@ -785,9 +782,7 @@ abstract final class ExpressionIntelligence {
     }
 
     if (!isBalanced && errZh == null) {
-      errZh = depth > 0
-          ? '缺少 $depth 个右括号 ")"'
-          : '多出 $extraClosing 个右括号 ")"';
+      errZh = depth > 0 ? '缺少 $depth 个右括号 ")"' : '多出 $extraClosing 个右括号 ")"';
       errEn = depth > 0
           ? 'Missing $depth closing ")"'
           : '$extraClosing extra ")"';
@@ -1245,7 +1240,8 @@ class HighPrecisionDecimal {
   /// if the expression contains functions or variables.
   static String? tryEvaluateExact(String source) {
     final normalized = ExpressionIntelligence.normalizeUnicode(source.trim());
-    if (normalized.isEmpty || normalized.length > 2048 ||
+    if (normalized.isEmpty ||
+        normalized.length > 2048 ||
         !RegExp(r'^[0-9.\s+\-*/()]+$').hasMatch(normalized)) {
       return null;
     }

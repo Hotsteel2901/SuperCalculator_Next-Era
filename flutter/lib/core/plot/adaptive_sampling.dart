@@ -76,7 +76,8 @@ class AdaptiveCurveSampler {
         mergedY.add(ys[index]);
         if (cursor < midIndices.length && midIndices[cursor] == index) {
           final midY = midYs[cursor];
-          if (midY == null || !midY.isFinite ||
+          if (midY == null ||
+              !midY.isFinite ||
               _shouldRefine(ys[index]!, midY, ys[index + 1]!)) {
             mergedX.add(midpoints[cursor]);
             mergedY.add(midY);

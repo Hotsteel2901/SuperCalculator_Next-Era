@@ -134,40 +134,59 @@ class FfiCalcBackend implements CalcBackend {
     required DynamicLibrary library,
     required this._context,
     required bool workerMode,
-  })
-    : _workerMode = workerMode,
-      _evaluate = library.lookupFunction<_EvaluateNative, _Evaluate>(
-        'sc_evaluate',
-      ),
-      _evaluateArray = library
-          .lookupFunction<_EvaluateArrayNative, _EvaluateArray>(
-            'sc_evaluate_array',
-          ),
-      _derivative = library.lookupFunction<_ScalarNative, _Scalar>(
-        'sc_derivative',
-      ),
-      _derivative2 = library.lookupFunction<_ScalarNative, _Scalar>(
-        'sc_derivative2',
-      ),
-      _integrate = library.lookupFunction<_IntegrateNative, _Integrate>(
-        'sc_integrate',
-      ),
-      _solve = library.lookupFunction<_SolveNative, _Solve>('sc_solve'),
-      _solveOde = library.lookupFunction<_OdeNative, _Ode>('sc_ode_rk4'),
-      _destroy = library.lookupFunction<_ContextDestroyNative, _ContextDestroy>(
-        'sc_context_destroy',
-      ),
-      _lastError = library.lookupFunction<_LastErrorNative, _LastError>(
-        'sc_last_error',
-      );
+  }) : _workerMode = workerMode,
+       _evaluate = library.lookupFunction<_EvaluateNative, _Evaluate>(
+         'sc_evaluate',
+       ),
+       _evaluateArray = library
+           .lookupFunction<_EvaluateArrayNative, _EvaluateArray>(
+             'sc_evaluate_array',
+           ),
+       _derivative = library.lookupFunction<_ScalarNative, _Scalar>(
+         'sc_derivative',
+       ),
+       _derivative2 = library.lookupFunction<_ScalarNative, _Scalar>(
+         'sc_derivative2',
+       ),
+       _integrate = library.lookupFunction<_IntegrateNative, _Integrate>(
+         'sc_integrate',
+       ),
+       _solve = library.lookupFunction<_SolveNative, _Solve>('sc_solve'),
+       _solveOde = library.lookupFunction<_OdeNative, _Ode>('sc_ode_rk4'),
+       _destroy = library
+           .lookupFunction<_ContextDestroyNative, _ContextDestroy>(
+             'sc_context_destroy',
+           ),
+       _lastError = library.lookupFunction<_LastErrorNative, _LastError>(
+         'sc_last_error',
+       );
 
   final Pointer<Void> _context;
   final bool _workerMode;
   static const _fallback = DartCalcBackend();
   static const _nativeNames = <String>{
-    'x', 'y', 'pi', 'e', 'sin', 'cos', 'tan', 'log', 'ln', 'log10',
-    'sqrt', 'cbrt', 'exp', 'abs', 'floor', 'ceil', 'asin', 'acos', 'atan',
-    'sinh', 'cosh', 'tanh',
+    'x',
+    'y',
+    'pi',
+    'e',
+    'sin',
+    'cos',
+    'tan',
+    'log',
+    'ln',
+    'log10',
+    'sqrt',
+    'cbrt',
+    'exp',
+    'abs',
+    'floor',
+    'ceil',
+    'asin',
+    'acos',
+    'atan',
+    'sinh',
+    'cosh',
+    'tanh',
   };
   static final _nativeTokens = RegExp(
     r'(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|([a-zA-Z_][a-zA-Z_0-9]*)|([^+*/^().\s0-9-])',
@@ -183,12 +202,14 @@ class FfiCalcBackend implements CalcBackend {
     for (final token in _nativeTokens.allMatches(normalized)) {
       final identifier = token.group(1);
       if (token.group(2) != null ||
-          (identifier != null && !_nativeNames.contains(identifier.toLowerCase()))) {
+          (identifier != null &&
+              !_nativeNames.contains(identifier.toLowerCase()))) {
         return null;
       }
     }
     return normalized;
   }
+
   final _Evaluate _evaluate;
   final _EvaluateArray _evaluateArray;
   final _Scalar _derivative;
@@ -211,9 +232,10 @@ class FfiCalcBackend implements CalcBackend {
     final create = library.lookupFunction<_ContextCreateNative, _ContextCreate>(
       'sc_context_create',
     );
-    final destroy = library.lookupFunction<_ContextDestroyNative, _ContextDestroy>(
-      'sc_context_destroy',
-    );
+    final destroy = library
+        .lookupFunction<_ContextDestroyNative, _ContextDestroy>(
+          'sc_context_destroy',
+        );
     final context = create();
     if (context == nullptr) {
       throw StateError('Could not create native calculation context.');
@@ -681,10 +703,14 @@ class FfiCalcBackend implements CalcBackend {
       );
     }
     if (!_workerMode) {
-      return compute(
-        _nativeSolveTask,
-        (expression, guess, minimum, maximum, tolerance, maxIterations),
-      );
+      return compute(_nativeSolveTask, (
+        expression,
+        guess,
+        minimum,
+        maximum,
+        tolerance,
+        maxIterations,
+      ));
     }
     final expressionPointer = normalized.toNativeUtf8();
     final output = calloc<Double>();
@@ -725,8 +751,12 @@ class FfiCalcBackend implements CalcBackend {
         method: method,
       );
     }
-    if (_disposed || steps < 1 || steps > 100000 ||
-        !x0.isFinite || !y0.isFinite || !xEnd.isFinite ||
+    if (_disposed ||
+        steps < 1 ||
+        steps > 100000 ||
+        !x0.isFinite ||
+        !y0.isFinite ||
+        !xEnd.isFinite ||
         !(xEnd - x0).isFinite) {
       return const CalcOdeSolution(
         xs: <double>[],
@@ -737,7 +767,11 @@ class FfiCalcBackend implements CalcBackend {
     final normalized = _nativeExpression(expression);
     if (normalized == null) {
       return _fallback.solveOde(
-        expression, x0: x0, y0: y0, xEnd: xEnd, steps: steps,
+        expression,
+        x0: x0,
+        y0: y0,
+        xEnd: xEnd,
+        steps: steps,
       );
     }
     if (!_workerMode) {
@@ -1071,7 +1105,9 @@ class FfiCalcBackend implements CalcBackend {
 
 // Each worker creates and destroys its own FFI context. Only plain Dart values
 // cross isolate boundaries; native pointers never leave the worker.
-Future<T> _withNativeWorker<T>(Future<T> Function(CalcBackend) operation) async {
+Future<T> _withNativeWorker<T>(
+  Future<T> Function(CalcBackend) operation,
+) async {
   CalcBackend backend;
   try {
     backend = FfiCalcBackend.open(workerMode: true);

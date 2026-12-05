@@ -257,9 +257,7 @@ class CalculatorController extends Notifier<CalculatorState> {
 
   void setParameterRange(double start, double end) {
     if (!start.isFinite || !end.isFinite || start >= end) {
-      state = state.copyWith(
-        error: '参数范围必须为有限数值，且终点大于起点。',
-      );
+      state = state.copyWith(error: '参数范围必须为有限数值，且终点大于起点。');
       return;
     }
     state = state.copyWith(
@@ -351,10 +349,7 @@ class CalculatorController extends Notifier<CalculatorState> {
     }
     final x = parsedX ?? 0;
     if (rawExpression.isEmpty) {
-      state = state.copyWith(
-        error: '表达式不能为空。',
-        clearValue: true,
-      );
+      state = state.copyWith(error: '表达式不能为空。', clearValue: true);
       return;
     }
     if (mode == 'function' && (parsedX == null || !parsedX.isFinite)) {
@@ -436,9 +431,7 @@ class CalculatorController extends Notifier<CalculatorState> {
         contours: sampled.contours,
         intersectionPoints: intersectionPoints,
         error: sampled.isEmpty
-            ? (rawExpression.isEmpty
-                  ? null
-                  : '在当前可视范围内无法计算该曲线，请检查表达式或缩放视图。')
+            ? (rawExpression.isEmpty ? null : '在当前可视范围内无法计算该曲线，请检查表达式或缩放视图。')
             : null,
         sampleCount: _finiteCount(sampled.points),
         sampleBudget: settings.plotResolution.maximumSamples,
@@ -789,9 +782,7 @@ class CalculatorController extends Notifier<CalculatorState> {
     final backend = ref.read(calcBackendProvider);
     final expression = _withParameters(state.expression.trim());
     if (state.mode != 'multi') {
-      state = state.copyWith(
-        error: '请切换到“多曲线”模式后再查找交点。',
-      );
+      state = state.copyWith(error: '请切换到“多曲线”模式后再查找交点。');
       return;
     }
     state = state.copyWith(isCalculating: true, clearError: true);

@@ -72,7 +72,15 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
   };
 
   static const _constants =
-      <({String symbol, String nameZh, String nameEn, String value, String unit})>[
+      <
+        ({
+          String symbol,
+          String nameZh,
+          String nameEn,
+          String value,
+          String unit,
+        })
+      >[
         (
           symbol: 'c',
           nameZh: '真空光速',

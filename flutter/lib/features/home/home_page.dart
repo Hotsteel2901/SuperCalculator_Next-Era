@@ -674,7 +674,6 @@ class _FeatureCardData {
   final Color color;
 }
 
-
 /// Instant smart scientific calculator embedded right on the Home dashboard:
 /// supports high-precision decimals (`0.1 + 0.2 = 0.3`), implicit
 /// multiplication, exact fraction/π recognition, real-time error correction,
@@ -710,11 +709,7 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
     return FeatureCard(
-      title: nextEraText(
-        context,
-        'Quick smart calculator',
-        '智能速算（高精度 · 自动纠错）',
-      ),
+      title: nextEraText(context, 'Quick smart calculator', '智能速算（高精度 · 自动纠错）'),
       icon: Icons.bolt_rounded,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
