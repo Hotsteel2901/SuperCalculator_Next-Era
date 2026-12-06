@@ -114,6 +114,7 @@ typedef struct {
     char     op;
     FuncId   func;
     int      custom_idx;  /* Index into g_custom_funcs for T_CUSTOM_FUNC */
+    int      numeric_literal;
 } Token;
 
 typedef struct {
@@ -208,6 +209,10 @@ static int token_starts_value(const Token* token) {
 static int append_token(Token* toks, int* count, int max_toks, Token token) {
     if (*count > 0 && token_starts_value(&token) &&
         token_ends_value(&toks[*count - 1])) {
+        if (token.numeric_literal && toks[*count - 1].numeric_literal) {
+            set_error("Missing operator between numbers");
+            return -1;
+        }
         if (*count >= max_toks - 1) {
             set_error("Expression has too many tokens");
             return -1;
@@ -235,7 +240,8 @@ static int tokenize(const char* s, Token* toks, int max_toks) {
             char* end;
             token.kind = T_NUMBER;
             token.val = strtod(s, &end);
-            if (end == s) {
+            token.numeric_literal = 1;
+            if (end == s || !isfinite(token.val)) {
                 set_error("Invalid number");
                 return -1;
             }
@@ -322,170 +328,109 @@ append:
     return n;
 }
 static int precedence(char op) {
-    if (op == '!' ) return 5;
-    if (op == '~' ) return 2;
-    if (op == '+' || op == '-') return 1;
-    if (op == '*' || op == '/' || op == '%') return 2;
-    if (op == '^')              return 3;
+    switch (op) {
+        case '+': case '-': return 1;
+        case '*': case '/': case '%': return 2;
+        case '~': return 3;
+        case '^': return 4;
+        default: return 0;
+    }
+}
+
+static int emit_rpn(Token token, RPN* output, int* count, int max_out) {
+    if (*count >= max_out) {
+        set_error("Expression too long");
+        return -1;
+    }
+    RPN item = {0};
+    switch (token.kind) {
+        case T_NUMBER: item.tag = 0; item.num = token.val; break;
+        case T_VARIABLE_X: item.tag = 1; break;
+        case T_VARIABLE_Y: item.tag = 4; break;
+        case T_OP: item.tag = 2; item.op = token.op; break;
+        case T_FUNC: item.tag = 3; item.func = token.func; break;
+        case T_CUSTOM_FUNC: item.tag = 5; item.custom_idx = token.custom_idx; break;
+        default: set_error("Invalid expression"); return -1;
+    }
+    output[(*count)++] = item;
     return 0;
 }
 
-static int is_right_assoc(char op) { return op == '^' || op == '~'; }
-
 static int shunt(Token* toks, int ntoks, RPN* output, int max_out) {
-    #define MAX_STACK 256
-    Token stack[MAX_STACK]; int sp = 0;
-    int    out_n = 0;
-    int    prev_was_op_or_lp = 1;
+    Token stack[MAX_TOKENS];
+    int sp = 0, out_n = 0, needs_operand = 1;
 
-    for (int i = 0; i <= ntoks && out_n < max_out; i++) {
+    for (int i = 0; i < ntoks; i++) {
         Token t = toks[i];
-        if (t.kind == T_NUMBER) {
-            output[out_n].tag = 0; output[out_n].num = t.val; out_n++;
-            prev_was_op_or_lp = 0;
-        } else if (t.kind == T_VARIABLE_X) {
-            output[out_n].tag = 1; out_n++;
-            prev_was_op_or_lp = 0;
-        } else if (t.kind == T_VARIABLE_Y) {
-            output[out_n].tag = 4; out_n++;
-            prev_was_op_or_lp = 0;
-        } else if (t.kind == T_FUNC) {
-            if (sp >= MAX_STACK) { set_error("Expression too deeply nested"); return -1; }
-            stack[sp++] = t;
-            prev_was_op_or_lp = 1;
-        } else if (t.kind == T_CUSTOM_FUNC) {
-            if (sp >= MAX_STACK) { set_error("Expression too deeply nested"); return -1; }
-            stack[sp++] = t;
-            prev_was_op_or_lp = 1;
-        } else if (t.kind == T_COMMA) {
-            while (sp > 0 && stack[sp-1].kind != T_LPAREN) {
-                if (out_n >= max_out) { set_error("Expression too long"); return -1; }
-                Token top = stack[--sp];
-                if (top.kind == T_OP) {
-                    output[out_n].tag=2; output[out_n].op=top.op; out_n++;
-                } else if (top.kind == T_FUNC) {
-                    output[out_n].tag=3; output[out_n].func=top.func; out_n++;
-                } else if (top.kind == T_CUSTOM_FUNC) {
-                    output[out_n].tag=5; output[out_n].custom_idx=top.custom_idx; out_n++;
+        switch (t.kind) {
+            case T_NUMBER: case T_VARIABLE_X: case T_VARIABLE_Y:
+                if (!needs_operand) goto invalid;
+                if (emit_rpn(t, output, &out_n, max_out) != 0) return -1;
+                needs_operand = 0;
+                break;
+            case T_FUNC: case T_CUSTOM_FUNC:
+                if (!needs_operand || toks[i + 1].kind != T_LPAREN) {
+                    set_error("Function requires parentheses and one argument");
+                    return -1;
                 }
-            }
-            prev_was_op_or_lp = 1;
-        } else if (t.kind == T_OP) {
-            if ((t.op == '-' || t.op == '+') && prev_was_op_or_lp) {
-                if (t.op == '+') continue;
-                t.op = '~';
-            }
-            if (t.op == '!' && prev_was_op_or_lp) { set_error("Invalid factorial position"); return -1; }
-            
-            if (t.op == '!') {
-                while (sp > 0) {
-                    if (out_n >= max_out) { set_error("Expression too long"); return -1; }
-                    Token top = stack[sp-1];
-                    if (top.kind == T_OP) {
-                        int top_prec = precedence(top.op);
-                        if (top_prec >= precedence('!')) {
-                            sp--;
-                            output[out_n].tag=2; output[out_n].op=top.op; out_n++;
-                            continue;
-                        }
-                    } else if (top.kind == T_FUNC) {
-                        sp--;
-                        output[out_n].tag=3; output[out_n].func=top.func; out_n++;
-                        continue;
-                    } else if (top.kind == T_CUSTOM_FUNC) {
-                        sp--;
-                        output[out_n].tag=5; output[out_n].custom_idx=top.custom_idx; out_n++;
-                        continue;
-                    }
+                stack[sp++] = t;
+                break;
+            case T_LPAREN:
+                if (!needs_operand) goto invalid;
+                stack[sp++] = t;
+                break;
+            case T_RPAREN:
+                if (needs_operand) goto invalid;
+                while (sp > 0 && stack[sp - 1].kind != T_LPAREN) {
+                    if (emit_rpn(stack[--sp], output, &out_n, max_out) != 0) return -1;
+                }
+                if (sp == 0) goto parentheses;
+                --sp;
+                if (sp > 0 && (stack[sp - 1].kind == T_FUNC ||
+                               stack[sp - 1].kind == T_CUSTOM_FUNC)) {
+                    if (emit_rpn(stack[--sp], output, &out_n, max_out) != 0) return -1;
+                }
+                break;
+            case T_OP:
+                if (needs_operand) {
+                    if (t.op == '+') break;
+                    if (t.op != '-') goto invalid;
+                    t.op = '~';
+                    stack[sp++] = t;
                     break;
                 }
-                if (sp >= MAX_STACK) { set_error("Expression too deeply nested"); return -1; }
-                stack[sp++] = t;
-                prev_was_op_or_lp = 0;
-            } else if (t.op == '~') {
-                /* Unary prefix: push without popping — it binds to the next
-                   operand, not to whatever is already on the operator stack.
-                   This prevents 2^-3 from incorrectly popping '^'. */
-                if (sp >= MAX_STACK) { set_error("Expression too deeply nested"); return -1; }
-                stack[sp++] = t;
-                prev_was_op_or_lp = 1;
-            } else {
-                int prec = precedence(t.op);
-                int ra   = is_right_assoc(t.op);
-                while (sp > 0) {
-                    if (out_n >= max_out) { set_error("Expression too long"); return -1; }
-                    Token top = stack[sp-1];
-                    if (top.kind == T_OP) {
-                        int top_prec = precedence(top.op);
-                        if (top_prec > prec || (top_prec == prec && !ra)) {
-                            sp--;
-                            output[out_n].tag=2; output[out_n].op=top.op; out_n++;
-                            continue;
-                        }
-                    } else if (top.kind == T_FUNC) {
-                        sp--;
-                        output[out_n].tag=3; output[out_n].func=top.func; out_n++;
-                        continue;
-                    } else if (top.kind == T_CUSTOM_FUNC) {
-                        sp--;
-                        output[out_n].tag=5; output[out_n].custom_idx=top.custom_idx; out_n++;
-                        continue;
-                    }
+                if (t.op == '!') {
+                    if (emit_rpn(t, output, &out_n, max_out) != 0) return -1;
                     break;
                 }
-                if (sp >= MAX_STACK) { set_error("Expression too deeply nested"); return -1; }
+                while (sp > 0 && stack[sp - 1].kind == T_OP) {
+                    const int top = precedence(stack[sp - 1].op);
+                    const int current = precedence(t.op);
+                    if (top < current || (top == current && t.op == '^')) break;
+                    if (emit_rpn(stack[--sp], output, &out_n, max_out) != 0) return -1;
+                }
                 stack[sp++] = t;
-                prev_was_op_or_lp = 1;
-            }
-        } else if (t.kind == T_LPAREN) {
-            if (sp >= MAX_STACK) { set_error("Expression too deeply nested"); return -1; }
-            stack[sp++] = t;
-            prev_was_op_or_lp = 1;
-        } else if (t.kind == T_RPAREN || t.kind == T_END) {
-            while (sp > 0 && stack[sp-1].kind != T_LPAREN) {
-                if (out_n >= max_out) { set_error("Expression too long"); return -1; }
-                Token top = stack[--sp];
-                if (top.kind == T_OP) {
-                    output[out_n].tag=2; output[out_n].op=top.op; out_n++;
-                } else if (top.kind == T_FUNC) {
-                    output[out_n].tag=3; output[out_n].func=top.func; out_n++;
-                } else if (top.kind == T_CUSTOM_FUNC) {
-                    output[out_n].tag=5; output[out_n].custom_idx=top.custom_idx; out_n++;
-                }
-            }
-            if (t.kind == T_RPAREN && sp > 0 && stack[sp-1].kind == T_LPAREN)
-                sp--;
-            else if (t.kind == T_RPAREN) {
-                set_error("Mismatched parentheses"); return -1;
-            }
-            if (t.kind == T_RPAREN || t.kind == T_END) {
-                while (sp > 0 && stack[sp-1].kind == T_OP && stack[sp-1].op == '!') {
-                    if (out_n >= max_out) { set_error("Expression too long"); return -1; }
-                    Token top = stack[--sp];
-                    output[out_n].tag=2; output[out_n].op=top.op; out_n++;
-                }
-            }
-            if (t.kind == T_END) {
-                while (sp > 0) {
-                    if (out_n >= max_out) { set_error("Expression too long"); return -1; }
-                    Token top = stack[--sp];
-                    if (top.kind == T_OP) {
-                        output[out_n].tag=2; output[out_n].op=top.op; out_n++;
-                    } else if (top.kind == T_FUNC) {
-                        output[out_n].tag=3; output[out_n].func=top.func; out_n++;
-                    } else if (top.kind == T_CUSTOM_FUNC) {
-                        output[out_n].tag=5; output[out_n].custom_idx=top.custom_idx; out_n++;
-                    } else if (top.kind == T_LPAREN) {
-                        set_error("Mismatched parentheses"); return -1;
-                    }
-                }
-            }
-            prev_was_op_or_lp = 0;
+                needs_operand = 1;
+                break;
+            case T_COMMA:
+                set_error("Functions in the native engine take one argument");
+                return -1;
+            default: goto invalid;
         }
     }
-    if (out_n >= max_out) { set_error("Expression too long"); return -1; }
-    #undef MAX_STACK
+    if (needs_operand) goto invalid;
+    while (sp > 0) {
+        if (stack[sp - 1].kind == T_LPAREN) goto parentheses;
+        if (emit_rpn(stack[--sp], output, &out_n, max_out) != 0) return -1;
+    }
     return out_n;
+
+invalid:
+    set_error("Invalid expression: expected operand or operator");
+    return -1;
+parentheses:
+    set_error("Mismatched parentheses");
+    return -1;
 }
 
 static double apply_func(FuncId f, double v) {
@@ -504,7 +449,7 @@ static double apply_func(FuncId f, double v) {
             if (v < 0.0) { set_error("sqrt() domain error: argument must be >= 0"); return NAN; }
             return sqrt(v);
         case F_CBRT:
-            return copysign(pow(fabs(v), 1.0 / 3.0), v);
+            return cbrt(v);
         case F_EXP:  return exp(v);
         case F_ABS:  return fabs(v);
         case F_FLOOR: return floor(v);
@@ -529,7 +474,17 @@ static double apply_func(FuncId f, double v) {
     }
 }
 
+#define SC_MAX_CUSTOM_DEPTH 32
+#define SC_MAX_CUSTOM_CALLS 4096
+static SC_THREAD_LOCAL unsigned int g_custom_depth;
+static SC_THREAD_LOCAL unsigned int g_custom_calls;
+
 static int eval_rpn(const RPN* rpn, int nrpn, double x, double y, double* result) {
+    if (g_custom_depth == 0) g_custom_calls = 0;
+    if (!isfinite(x) || !isfinite(y)) {
+        set_error("Variables must be finite");
+        return -1;
+    }
     double stack[MAX_RPN];
     int sp = 0;
     const int MAX_STACK = MAX_RPN;
@@ -578,8 +533,16 @@ static int eval_rpn(const RPN* rpn, int nrpn, double x, double y, double* result
                             set_error("Division by zero (0^negative)");
                             stack[sp++] = NAN;
                         } else if (a < 0.0 && floor(b) != b) {
-                            set_error("Negative base with non-integer exponent");
-                            stack[sp++] = NAN;
+                            const double inverse = 1.0 / b;
+                            const double rounded = round(inverse);
+                            if (isfinite(inverse) && fabs(rounded) <= 9007199254740991.0 &&
+                                fabs(inverse - rounded) < 1e-9 &&
+                                fmod(fabs(rounded), 2.0) == 1.0) {
+                                stack[sp++] = -pow(-a, b);
+                            } else {
+                                set_error("Negative base with non-integer exponent");
+                                stack[sp++] = NAN;
+                            }
                         } else {
                             stack[sp++] = pow(a,b);
                         }
@@ -599,11 +562,21 @@ static int eval_rpn(const RPN* rpn, int nrpn, double x, double y, double* result
              * program stays intact while the recursive call uses its own
              * cache entry or stack frame. */
             double body_result;
-            if (parse_and_eval(cf->body, arg_val, 0.0, &body_result) != 0) {
-                stack[sp++] = NAN;
-            } else {
-                stack[sp++] = body_result;
+            if (g_custom_depth >= SC_MAX_CUSTOM_DEPTH ||
+                g_custom_calls >= SC_MAX_CUSTOM_CALLS) {
+                set_error("Custom function recursion or evaluation limit exceeded");
+                return -1;
             }
+            ++g_custom_depth;
+            ++g_custom_calls;
+            const int status = parse_and_eval(cf->body, arg_val, 0.0, &body_result);
+            --g_custom_depth;
+            if (status != 0) return -1;
+            stack[sp++] = body_result;
+        }
+        if (sp > 0 && !isfinite(stack[sp - 1])) {
+            if (!g_error[0]) set_error("Non-finite calculation result");
+            return -1;
         }
     }
     if (sp != 1) { set_error("Invalid expression"); return -1; }
@@ -660,9 +633,12 @@ static int compile_expression_cached(
 
         int victim = 0;
         for (int i = 1; i < SC_COMPILE_CACHE_SIZE; i++) {
-            if (!g_compile_cache[victim].valid ||
-                (g_compile_cache[i].valid &&
-                 g_compile_cache[i].last_used < g_compile_cache[victim].last_used)) {
+            if (!g_compile_cache[i].valid) {
+                victim = i;
+                break;
+            }
+            if (g_compile_cache[victim].valid &&
+                g_compile_cache[i].last_used < g_compile_cache[victim].last_used) {
                 victim = i;
             }
         }
@@ -760,6 +736,7 @@ EXPORT void evaluate_array(const char* expr, const double* xs, double* out, int 
         return;
     }
     for (int i = 0; i < n; i++) {
+        clear_error();
         double r;
         if (eval_rpn(rpn, nr, xs[i], 0.0, &r) != 0)
             out[i] = NAN;
@@ -779,6 +756,7 @@ EXPORT void evaluate_xy_array(const char* expr, const double* xs, const double* 
         return;
     }
     for (int i = 0; i < n; i++) {
+        clear_error();
         double r;
         if (eval_rpn(rpn, nr, xs[i], ys[i], &r) != 0)
             out[i] = NAN;
@@ -787,37 +765,39 @@ EXPORT void evaluate_xy_array(const char* expr, const double* xs, const double* 
     }
 }
 
-EXPORT double derivative(const char* expr, double x, double h) {
-    double fp, fm;
+static double derivative_rpn(const char* expr, double x, double h, int second) {
     clear_error();
-    if (!expr) { set_error("NULL expression"); return NAN; }
-    if (!isfinite(x) || !isfinite(h) || h == 0.0) {
-        set_error("x and step size h must be finite, and h cannot be zero");
+    h = fabs(h);
+    if (!expr || !isfinite(x) || !isfinite(h) || h == 0.0 ||
+        x + h == x || x - h == x || !isfinite(x + h) || !isfinite(x - h)) {
+        set_error("Invalid derivative point or step size");
         return NAN;
     }
-    RPN rpn[MAX_RPN];
+    RPN local[MAX_RPN];
+    const RPN* rpn = NULL;
     int count = 0;
-    if (compile_expression(expr, rpn, &count) != 0) return NAN;
-    if (eval_rpn(rpn, count, x + h, 0.0, &fp) != 0) return NAN;
-    if (eval_rpn(rpn, count, x - h, 0.0, &fm) != 0) return NAN;
-    return (fp - fm) / (2.0 * h);
+    if (get_compiled_expression(expr, local, &rpn, &count) != 0) return NAN;
+    double fc = 0.0, fp, fm;
+    if (second && eval_rpn(rpn, count, x, 0.0, &fc) != 0) return NAN;
+    if (eval_rpn(rpn, count, x + h, 0.0, &fp) != 0 ||
+        eval_rpn(rpn, count, x - h, 0.0, &fm) != 0) return NAN;
+    const double d1 = second ? ((fp - fc) + (fm - fc)) / h / h
+                             : (fp - fm) / (2.0 * h);
+    const double half = h * 0.5;
+    if (x + half == x || x - half == x) return d1;
+    if (eval_rpn(rpn, count, x + half, 0.0, &fp) != 0 ||
+        eval_rpn(rpn, count, x - half, 0.0, &fm) != 0) return NAN;
+    const double d2 = second ? ((fp - fc) + (fm - fc)) / half / half
+                             : (fp - fm) / (2.0 * half);
+    return (4.0 * d2 - d1) / 3.0;
+}
+
+EXPORT double derivative(const char* expr, double x, double h) {
+    return derivative_rpn(expr, x, h, 0);
 }
 
 EXPORT double derivative2(const char* expr, double x, double h) {
-    double fc, fp, fm;
-    clear_error();
-    if (!expr) { set_error("NULL expression"); return NAN; }
-    if (!isfinite(x) || !isfinite(h) || h == 0.0) {
-        set_error("x and step size h must be finite, and h cannot be zero");
-        return NAN;
-    }
-    RPN rpn[MAX_RPN];
-    int count = 0;
-    if (compile_expression(expr, rpn, &count) != 0) return NAN;
-    if (eval_rpn(rpn, count, x, 0.0, &fc) != 0) return NAN;
-    if (eval_rpn(rpn, count, x + h, 0.0, &fp) != 0) return NAN;
-    if (eval_rpn(rpn, count, x - h, 0.0, &fm) != 0) return NAN;
-    return (fp - 2.0 * fc + fm) / (h * h);
+    return derivative_rpn(expr, x, h, 1);
 }
 
 EXPORT double integrate(const char* expr, double a, double b, int n) {
@@ -825,12 +805,11 @@ EXPORT double integrate(const char* expr, double a, double b, int n) {
     if (!isfinite(a) || !isfinite(b)) { set_error("Integration bounds must be finite"); return NAN; }
     if (n < 2 || n % 2 != 0) { set_error("n must be even and >= 2"); return NAN; }
     if (n > 1000000) { set_error("n too large (max 1000000)"); return NAN; }
-    if (a > b) { set_error("Invalid interval: a must be <= b"); return NAN; }
-    if (a == b) { clear_error(); return 0.0; }
     clear_error();
     RPN rpn[MAX_RPN];
     int count = 0;
     if (compile_expression(expr, rpn, &count) != 0) return NAN;
+    if (a == b) return 0.0;
     double h = (b - a) / n;
     double fa, fb;
     if (eval_rpn(rpn, count, a, 0.0, &fa) != 0) return NAN;
@@ -849,58 +828,96 @@ EXPORT double integrate(const char* expr, double a, double b, int n) {
     return (h / 3.0) * sum;
 }
 
+static double bisect_rpn(const RPN* rpn, int count, double a, double b,
+                         double tol, int max_iter) {
+    double fa, fb;
+    if (eval_rpn(rpn, count, a, 0.0, &fa) != 0 ||
+        eval_rpn(rpn, count, b, 0.0, &fb) != 0) return NAN;
+    if (fabs(fa) <= tol) return a;
+    if (fabs(fb) <= tol) return b;
+    if (signbit(fa) == signbit(fb)) {
+        set_error("f(a) and f(b) must have opposite signs");
+        return NAN;
+    }
+    for (int i = 0; i < max_iter; i++) {
+        const double c = a * 0.5 + b * 0.5;
+        double fc;
+        if (eval_rpn(rpn, count, c, 0.0, &fc) != 0) return NAN;
+        if (fabs(fc) <= tol) return c;
+        /* A small interval alone is not evidence of a root (e.g. 1/x). */
+        if (c == a || c == b) break;
+        if (signbit(fa) != signbit(fc)) b = c;
+        else { a = c; fa = fc; }
+    }
+    set_error("Bisection did not converge to a root");
+    return NAN;
+}
+
 EXPORT double solve_equation(const char* expr, double guess,
                               double xmin, double xmax,
                               double tol, int max_iter) {
-    if (!expr) { set_error("NULL expression"); return NAN; }
-    if (!isfinite(guess) || !isfinite(xmin) || !isfinite(xmax) ||
-        !isfinite(tol) || tol <= 0.0) {
-        set_error("Solver inputs must be finite and tolerance must be > 0");
+    clear_error();
+    if (!expr || !isfinite(guess) || !isfinite(xmin) || !isfinite(xmax) ||
+        !isfinite(tol) || tol <= 0.0 || xmin >= xmax || max_iter > 100000) {
+        set_error("Invalid solver inputs");
         return NAN;
     }
-    if (xmin >= xmax) { set_error("Invalid interval: xmin must be < xmax"); return NAN; }
     if (max_iter <= 0) max_iter = 100;
-    clear_error();
     RPN rpn[MAX_RPN];
     int count = 0;
     if (compile_expression(expr, rpn, &count) != 0) return NAN;
-    double x = guess;
-    if (x < xmin) x = xmin + 0.1*(xmax-xmin);
-    if (x > xmax) x = xmax - 0.1*(xmax-xmin);
+    double x = fmax(xmin, fmin(xmax, guess));
 
     for (int iter = 0; iter < max_iter; iter++) {
-        double f, fp, fm, df;
-        if (eval_rpn(rpn, count, x, 0.0, &f) != 0) return NAN;
-        if (!isfinite(f)) { set_error("Function returned a non-finite value at current point"); return NAN; }
-        if (fabs(f) < tol) return x;
-        double h = 1e-6 * (fabs(x) + 1.0);
-        if (eval_rpn(rpn, count, x+h, 0.0, &fp) != 0) return NAN;
-        if (!isfinite(fp)) { set_error("Function returned a non-finite value during derivative evaluation"); return NAN; }
-        if (eval_rpn(rpn, count, x-h, 0.0, &fm) != 0) return NAN;
-        if (!isfinite(fm)) { set_error("Function returned a non-finite value during derivative evaluation"); return NAN; }
-        df = (fp - fm) / (2.0*h);
-        if (fabs(df) < 1e-15) {
-            double fa; if (eval_rpn(rpn, count, xmin, 0.0, &fa) != 0) return NAN;
-            if (!isfinite(fa)) { set_error("Function returned a non-finite value at interval endpoint"); return NAN; }
-            double mid = (xmin + xmax)/2.0, fmid;
-            if (eval_rpn(rpn, count, mid, 0.0, &fmid) != 0) return NAN;
-            if (!isfinite(fmid)) { set_error("Function returned a non-finite value during bisection"); return NAN; }
-            if (fa*fmid <= 0) xmax = mid;
-            else xmin = mid;
-            x = mid;
-        } else {
-            double nx = x - f/df;
-            if (!isfinite(nx)) { set_error("Newton step produced NaN/Inf"); return NAN; }
-            if (nx < xmin || nx > xmax) {
-                double fa; if (eval_rpn(rpn, count, xmin, 0.0, &fa) != 0) return NAN;
-                if (!isfinite(fa)) { set_error("Function returned NaN at interval endpoint"); return NAN; }
-                double mid = (xmin+xmax)/2.0, fmid;
-                if (eval_rpn(rpn, count, mid, 0.0, &fmid) != 0) return NAN;
-                if (!isfinite(fmid)) { set_error("Function returned NaN during bisection"); return NAN; }
-                if (fa*fmid <= 0) xmax = mid; else xmin = mid;
-                x = mid;
-            } else x = nx;
+        double f, fp, fm;
+        if (eval_rpn(rpn, count, x, 0.0, &f) != 0) break;
+        if (fabs(f) <= tol) return x;
+        const double h = 1e-6 * (fabs(x) + 1.0);
+        if (eval_rpn(rpn, count, x + h, 0.0, &fp) != 0 ||
+            eval_rpn(rpn, count, x - h, 0.0, &fm) != 0) break;
+        const double df = (fp - fm) / (2.0 * h);
+        if (!isfinite(df) || df == 0.0) break;
+        const double next = x - f / df;
+        if (!isfinite(next) || next < xmin || next > xmax || next == x) break;
+        x = next;
+    }
+    clear_error();
+    double root = bisect_rpn(rpn, count, xmin, xmax, tol, max_iter);
+    if (isfinite(root)) return root;
+
+    /* Same-sign outer endpoints can enclose multiple roots. Locate the
+     * nearest sampled sign change, never treating a jump as convergence. */
+    const double target = fmax(xmin, fmin(xmax, guess));
+    double previous_x = xmin, previous_f = NAN;
+    double best_left = 0.0, best_right = 0.0, best_distance = INFINITY;
+    for (int i = 0; i <= 128; ++i) {
+        const double fraction = i / 128.0;
+        const double at = xmin * (1.0 - fraction) + xmax * fraction;
+        double value;
+        clear_error();
+        if (eval_rpn(rpn, count, at, 0.0, &value) != 0) {
+            previous_f = NAN;
+            continue;
         }
+        if (fabs(value) <= tol && fabs(at - target) < best_distance) {
+            best_left = best_right = at;
+            best_distance = fabs(at - target);
+        }
+        if (isfinite(previous_f) && signbit(value) != signbit(previous_f)) {
+            const double distance = fabs(previous_x * 0.5 + at * 0.5 - target);
+            if (distance < best_distance) {
+                best_left = previous_x;
+                best_right = at;
+                best_distance = distance;
+            }
+        }
+        previous_x = at;
+        previous_f = value;
+    }
+    clear_error();
+    if (isfinite(best_distance)) {
+        if (best_left == best_right) return best_left;
+        return bisect_rpn(rpn, count, best_left, best_right, tol, max_iter);
     }
     set_error("Equation solver did not converge");
     return NAN;
@@ -908,35 +925,17 @@ EXPORT double solve_equation(const char* expr, double guess,
 
 EXPORT double solve_bisection(const char* expr, double a, double b,
                                double tol, int max_iter) {
-    if (!expr) { set_error("NULL expression"); return NAN; }
-    if (!isfinite(a) || !isfinite(b) || !isfinite(tol) || tol <= 0.0) {
-        set_error("Solver inputs must be finite and tolerance must be > 0");
+    clear_error();
+    if (!expr || !isfinite(a) || !isfinite(b) || !isfinite(tol) ||
+        tol <= 0.0 || a >= b || max_iter > 100000) {
+        set_error("Invalid bisection inputs");
         return NAN;
     }
-    if (a >= b) { set_error("Invalid interval: a must be < b"); return NAN; }
     if (max_iter <= 0) max_iter = 100;
-    clear_error();
     RPN rpn[MAX_RPN];
     int count = 0;
     if (compile_expression(expr, rpn, &count) != 0) return NAN;
-    double fa, fb, fc, c;
-    if (eval_rpn(rpn, count, a, 0.0, &fa) != 0) return NAN;
-    if (!isfinite(fa)) { set_error("Function returned NaN at interval endpoint"); return NAN; }
-    if (eval_rpn(rpn, count, b, 0.0, &fb) != 0) return NAN;
-    if (!isfinite(fb)) { set_error("Function returned NaN at interval endpoint"); return NAN; }
-    if (fabs(fa) < tol) return a;
-    if (fabs(fb) < tol) return b;
-    if (signbit(fa) == signbit(fb)) { set_error("f(a) and f(b) must have opposite signs"); return NAN; }
-    for (int i = 0; i < max_iter; i++) {
-        c = (a+b)/2.0;
-        if (eval_rpn(rpn, count, c, 0.0, &fc) != 0) return NAN;
-        if (!isfinite(fc)) { set_error("Function returned NaN during bisection"); return NAN; }
-        if (fabs(fc) < tol || (b-a)/2.0 < tol) return c;
-        if (signbit(fa) != signbit(fc)) { b = c; fb = fc; }
-        else { a = c; fa = fc; }
-    }
-    set_error("Bisection did not converge");
-    return (a+b)/2.0;
+    return bisect_rpn(rpn, count, a, b, tol, max_iter);
 }
 
 static int simpson_rpn(const RPN* rpn, int count, double a, double b,
@@ -969,12 +968,10 @@ static int simpson_rpn(const RPN* rpn, int count, double a, double b,
 
 EXPORT double integrate_adaptive(const char* expr, double a, double b, double tol) {
     if (!expr) { set_error("NULL expression"); return NAN; }
-    if (a > b) { set_error("Invalid interval: a must be <= b"); return NAN; }
-    if (!isfinite(tol) || tol <= 0.0) {
+    if (!isfinite(a) || !isfinite(b) || !isfinite(tol) || tol <= 0.0) {
         set_error("tol must be finite and > 0");
         return NAN;
     }
-    if (a == b) { clear_error(); return 0.0; }
     clear_error();
 
     /* Compile once for the whole refinement sequence. The old implementation
@@ -983,6 +980,7 @@ EXPORT double integrate_adaptive(const char* expr, double a, double b, double to
     int count = 0;
     if (compile_expression(expr, rpn, &count) != 0) return NAN;
 
+    if (a == b) return 0.0;
     int n = 64;
     double previous, current;
     if (simpson_rpn(rpn, count, a, b, n, &current) != 0) {
@@ -999,7 +997,7 @@ EXPORT double integrate_adaptive(const char* expr, double a, double b, double to
         if (fabs(current - previous) < tol) return current;
     }
     set_error("Adaptive integration did not converge");
-    return current;
+    return NAN;
 }
 
 /* --------------------------------------------------------------------------
@@ -1059,7 +1057,11 @@ EXPORT int ode_solve_rk4(const char* expr, double x0, double y0, double x_end,
 
         /* y_{n+1} = y_n + h*(k1 + 2*k2 + 2*k3 + k4)/6 */
         y = y + h * (k1_val + 2.0 * k2_val + 2.0 * k3_val + k4_val) / 6.0;
-        x = x0 + (i + 1) * h;
+        x = (i + 1 == n_steps) ? x_end : x0 + (i + 1) * h;
+        if (!isfinite(x) || !isfinite(y)) {
+            set_error("RK4 solution overflow");
+            return -1;
+        }
 
         out_x[i + 1] = x;
         out_y[i + 1] = y;
@@ -1671,6 +1673,7 @@ EXPORT int solve_system_2d(const char* f_expr, const char* g_expr,
         set_error("NULL parameter in solve_system_2d");
         return 0;
     }
+    if (!isfinite(tol)) { set_error("Invalid CG tolerance"); return -1; }
     if (tol <= 0.0) tol = 1e-10;
     if (max_iter <= 0) max_iter = 100;
     clear_error();
@@ -1787,17 +1790,19 @@ EXPORT int custom_func_define(const char* name, const char* body) {
         }
     }
 
-    /* Register new function */
-    if (g_custom_func_count >= MAX_CUSTOM_FUNCS) {
+    /* Reuse deleted registry slots before growing the registry. */
+    int slot = 0;
+    while (slot < g_custom_func_count && g_custom_funcs[slot].defined) ++slot;
+    if (slot >= MAX_CUSTOM_FUNCS) {
         set_error("Too many custom functions (max 64)");
         return 0;
     }
 
-    CustomFunc* f = &g_custom_funcs[g_custom_func_count];
+    CustomFunc* f = &g_custom_funcs[slot];
     strcpy(f->name, normalized_name);
     strcpy(f->body, body);
     f->defined = 1;
-    g_custom_func_count++;
+    if (slot == g_custom_func_count) ++g_custom_func_count;
     custom_registry_changed();
     return 1;
 }
@@ -1863,40 +1868,47 @@ EXPORT int custom_func_list(char* output, int max_out) {
  * -------------------------------------------------------------------------- */
 
 EXPORT long long base_to_long(const char* str, int base) {
-    if (!str || base < 2 || base > 36) return 0;
     clear_error();
-    long long result = 0;
-    int negative = 0;
-    const char* p = str;
-
-    while (*p == ' ' || *p == '\t') p++;
-    if (*p == '-') { negative = 1; p++; }
-    else if (*p == '+') { p++; }
-
-    if (*p == '0' && (*(p+1) == 'x' || *(p+1) == 'X')) {
-        if (base == 16) p += 2;
+    if (!str || base < 2 || base > 36) {
+        set_error("Invalid base conversion arguments");
+        return 0;
     }
-
-    while (*p) {
+    const unsigned char* p = (const unsigned char*)str;
+    while (isspace(*p)) ++p;
+    const int negative = *p == '-';
+    if (*p == '-' || *p == '+') ++p;
+    if (base == 16 && p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
+    const unsigned char* start = p;
+    const unsigned long long limit = (unsigned long long)LLONG_MAX + negative;
+    unsigned long long result = 0;
+    while (*p && !isspace(*p)) {
         int digit;
         if (*p >= '0' && *p <= '9') digit = *p - '0';
         else if (*p >= 'a' && *p <= 'z') digit = *p - 'a' + 10;
         else if (*p >= 'A' && *p <= 'Z') digit = *p - 'A' + 10;
-        else break;
-
+        else digit = base;
         if (digit >= base) {
             set_error("Invalid digit for the given base");
             return 0;
         }
-        if (result > (LLONG_MAX - digit) / base) {
+        if (result > (limit - (unsigned int)digit) / (unsigned int)base) {
             set_error("Integer overflow in base conversion");
             return negative ? LLONG_MIN : LLONG_MAX;
         }
-        result = result * base + digit;
-        p++;
+        result = result * (unsigned int)base + (unsigned int)digit;
+        ++p;
     }
-
-    return negative ? -((long long)result) : result;
+    if (p == start) {
+        set_error("Expected at least one digit");
+        return 0;
+    }
+    while (isspace(*p)) ++p;
+    if (*p) {
+        set_error("Unexpected trailing characters");
+        return 0;
+    }
+    if (negative && result == (unsigned long long)LLONG_MAX + 1ULL) return LLONG_MIN;
+    return negative ? -(long long)result : (long long)result;
 }
 
 EXPORT int long_to_base(long long n, int base, char* output, int max_out) {
@@ -2750,7 +2762,9 @@ EXPORT int contour_grid_eval(const char* expr, double x_min, double x_max,
         set_error("contour_grid_eval: invalid parameters");
         return -1;
     }
-    if (x_min >= x_max || y_min >= y_max) {
+    if (!isfinite(x_min) || !isfinite(x_max) || !isfinite(y_min) ||
+        !isfinite(y_max) || x_min >= x_max || y_min >= y_max ||
+        n_cols > INT_MAX / n_rows) {
         set_error("contour_grid_eval: invalid range");
         return -1;
     }
@@ -2807,7 +2821,9 @@ EXPORT int vector_field_grid_eval(const char* expr_p, const char* expr_q,
         set_error("vector_field_grid_eval: invalid parameters");
         return -1;
     }
-    if (x_min >= x_max || y_min >= y_max) {
+    if (!isfinite(x_min) || !isfinite(x_max) || !isfinite(y_min) ||
+        !isfinite(y_max) || x_min >= x_max || y_min >= y_max ||
+        n_cols > INT_MAX / n_rows) {
         set_error("vector_field_grid_eval: invalid range");
         return -1;
     }
@@ -2884,7 +2900,7 @@ EXPORT int vector_field_grid_eval(const char* expr_p, const char* expr_q,
 
 #define SPARSE_MAX_NNZ 1000000
 
-typedef struct {
+typedef struct SparseMatrix {
     int     n_rows;
     int     n_cols;
     int     nnz;        /* number of non-zero entries */
@@ -2906,122 +2922,88 @@ EXPORT int sparse_matrix_nnz(const SparseMatrix* m) {
     return m ? m->nnz : 0;
 }
 
+typedef struct {
+    int row, col, original_index;
+    double value;
+} SparseTriplet;
+
+static int compare_triplets(const void* left, const void* right) {
+    const SparseTriplet* a = (const SparseTriplet*)left;
+    const SparseTriplet* b = (const SparseTriplet*)right;
+    if (a->row != b->row) return (a->row > b->row) - (a->row < b->row);
+    if (a->col != b->col) return (a->col > b->col) - (a->col < b->col);
+    return (a->original_index > b->original_index) -
+           (a->original_index < b->original_index);
+}
+
 EXPORT SparseMatrix* sparse_from_triplets(int n_rows, int n_cols,
                                            const int* rows, const int* cols,
                                            const double* vals, int nnz) {
-    if (!rows || !cols || !vals || nnz <= 0 || n_rows <= 0 || n_cols <= 0) {
-        set_error("sparse_from_triplets: invalid parameters");
-        return NULL;
-    }
-    if (nnz > SPARSE_MAX_NNZ) {
-        set_error("sparse_from_triplets: too many non-zeros (max 1000000)");
-        return NULL;
-    }
     clear_error();
-
-    /* Count entries per row */
-    int* counts = (int*)calloc(n_rows, sizeof(int));
-    if (!counts) { set_error("Out of memory"); return NULL; }
-
-    for (int i = 0; i < nnz; i++) {
-        if (rows[i] < 0 || rows[i] >= n_rows || cols[i] < 0 || cols[i] >= n_cols) {
-            free(counts);
-            set_error("sparse_from_triplets: index out of range");
+    if (!rows || !cols || !vals || nnz <= 0 || n_rows <= 0 || n_cols <= 0 ||
+        nnz > SPARSE_MAX_NNZ || n_rows > SPARSE_MAX_NNZ ||
+        n_cols > SPARSE_MAX_NNZ) {
+        set_error("sparse_from_triplets: invalid dimensions or entry count");
+        return NULL;
+    }
+    SparseTriplet* entries = (SparseTriplet*)malloc((size_t)nnz * sizeof(*entries));
+    if (!entries) { set_error("Out of memory"); return NULL; }
+    for (int i = 0; i < nnz; ++i) {
+        if (rows[i] < 0 || rows[i] >= n_rows || cols[i] < 0 ||
+            cols[i] >= n_cols || !isfinite(vals[i])) {
+            free(entries);
+            set_error("sparse_from_triplets: invalid index or value");
             return NULL;
         }
-        counts[rows[i]]++;
+        entries[i] = (SparseTriplet){rows[i], cols[i], i, vals[i]};
     }
+    qsort(entries, (size_t)nnz, sizeof(*entries), compare_triplets);
 
-    SparseMatrix* m = (SparseMatrix*)malloc(sizeof(SparseMatrix));
-    if (!m) { free(counts); set_error("Out of memory"); return NULL; }
-
+    SparseMatrix* m = (SparseMatrix*)calloc(1, sizeof(*m));
+    if (!m) { free(entries); set_error("Out of memory"); return NULL; }
     m->n_rows = n_rows;
     m->n_cols = n_cols;
     m->capacity = nnz;
-    m->row_ptr = (int*)malloc((n_rows + 1) * sizeof(int));
-    m->col_ind = (int*)malloc(nnz * sizeof(int));
-    m->val = (double*)malloc(nnz * sizeof(double));
-
+    m->row_ptr = (int*)calloc((size_t)n_rows + 1, sizeof(int));
+    m->col_ind = (int*)malloc((size_t)nnz * sizeof(int));
+    m->val = (double*)malloc((size_t)nnz * sizeof(double));
     if (!m->row_ptr || !m->col_ind || !m->val) {
-        free(counts);
+        free(entries);
         sparse_matrix_free_internal(m);
         set_error("Out of memory");
         return NULL;
     }
 
-    /* Build row_ptr */
-    m->row_ptr[0] = 0;
-    for (int i = 0; i < n_rows; i++) {
-        m->row_ptr[i + 1] = m->row_ptr[i] + counts[i];
-    }
-
-    /* Fill col_ind and val using a temporary position counter */
-    int* pos = (int*)calloc(n_rows, sizeof(int));
-    if (!pos) { free(counts); sparse_matrix_free_internal(m); set_error("Out of memory"); return NULL; }
-
-    for (int i = 0; i < nnz; i++) {
-        int r = rows[i];
-        int idx = m->row_ptr[r] + pos[r];
-        m->col_ind[idx] = cols[i];
-        m->val[idx] = vals[i];
-        pos[r]++;
-    }
-
-    /* Sort each row by column index for deterministic behavior */
-    for (int i = 0; i < n_rows; i++) {
-        int start = m->row_ptr[i];
-        int end = m->row_ptr[i + 1];
-        /* Simple insertion sort (rows are typically short) */
-        for (int j = start + 1; j < end; j++) {
-            int key_col = m->col_ind[j];
-            double key_val = m->val[j];
-            int k = j - 1;
-            while (k >= start && m->col_ind[k] > key_col) {
-                m->col_ind[k + 1] = m->col_ind[k];
-                m->val[k + 1] = m->val[k];
-                k--;
-            }
-            m->col_ind[k + 1] = key_col;
-            m->val[k + 1] = key_val;
+    int i = 0;
+    while (i < nnz) {
+        const int row = entries[i].row, col = entries[i].col;
+        double sum = entries[i++].value;
+        while (i < nnz && entries[i].row == row && entries[i].col == col)
+            sum += entries[i++].value;
+        if (!isfinite(sum)) {
+            free(entries);
+            sparse_matrix_free_internal(m);
+            set_error("Sparse matrix duplicate sum overflow");
+            return NULL;
+        }
+        if (sum != 0.0) {
+            m->col_ind[m->nnz] = col;
+            m->val[m->nnz++] = sum;
+            m->row_ptr[row + 1]++;
         }
     }
-
-    /* Merge duplicate entries (sum values for same row,col) */
-    int write = 0;
-    for (int i = 0; i < n_rows; i++) {
-        int start = m->row_ptr[i];
-        int end = m->row_ptr[i + 1];
-        m->row_ptr[i] = write;
-        int j = start;
-        while (j < end) {
-            int col = m->col_ind[j];
-            double sum = m->val[j];
-            j++;
-            while (j < end && m->col_ind[j] == col) {
-                sum += m->val[j];
-                j++;
-            }
-            if (sum != 0.0) {
-                m->col_ind[write] = col;
-                m->val[write] = sum;
-                write++;
-            }
-        }
-    }
-    /* Update final row_ptr entries */
-    for (int i = 0; i < n_rows; i++) {
-        /* row_ptr[i] already set above */
-    }
-    m->row_ptr[n_rows] = write;
-    m->nnz = write;
-
-    free(counts);
-    free(pos);
+    for (int row = 0; row < n_rows; ++row)
+        m->row_ptr[row + 1] += m->row_ptr[row];
+    free(entries);
     return m;
 }
 
 EXPORT int sparse_to_dense(const SparseMatrix* m, double* out, int max_out) {
     if (!m || !out) return -1;
+    if (max_out < 0 || m->n_rows > max_out / m->n_cols) {
+        set_error("Output buffer too small");
+        return -1;
+    }
     int total = m->n_rows * m->n_cols;
     if (max_out < total) { set_error("Output buffer too small"); return -1; }
     clear_error();
@@ -3040,12 +3022,16 @@ EXPORT int sparse_spmv(const SparseMatrix* m, const double* x, double* y, int n)
     if (!m || !x || !y) return -1;
     if (n != m->n_cols) { set_error("sparse_spmv: dimension mismatch"); return -1; }
     clear_error();
+    for (int i = 0; i < n; ++i) {
+        if (!isfinite(x[i])) { set_error("Non-finite vector element"); return -1; }
+    }
 
     for (int i = 0; i < m->n_rows; i++) {
         double sum = 0.0;
         for (int j = m->row_ptr[i]; j < m->row_ptr[i + 1]; j++) {
             sum += m->val[j] * x[m->col_ind[j]];
         }
+        if (!isfinite(sum)) { set_error("Sparse matrix product overflow"); return -1; }
         y[i] = sum;
     }
     return 0;
@@ -3061,6 +3047,7 @@ EXPORT int sparse_solve_cg(const SparseMatrix* m, const double* b, double* x,
         return -1;
     }
     if (max_iter <= 0) max_iter = n * 2;
+    if (!isfinite(tol)) { set_error("Invalid CG tolerance"); return -1; }
     if (tol <= 0.0) tol = 1e-10;
     clear_error();
 
@@ -3087,7 +3074,7 @@ EXPORT int sparse_solve_cg(const SparseMatrix* m, const double* b, double* x,
     for (int i = 0; i < n; i++) rsold += r[i] * r[i];
 
     double bnorm = sqrt(rsold);
-    if (bnorm < 1e-15) {
+    if (bnorm == 0.0) {
         /* b is zero, x = 0 is the solution */
         free(r); free(p); free(Ap);
         return 0;
@@ -3103,7 +3090,7 @@ EXPORT int sparse_solve_cg(const SparseMatrix* m, const double* b, double* x,
         double pAp = 0.0;
         for (int i = 0; i < n; i++) pAp += p[i] * Ap[i];
 
-        if (fabs(pAp) < 1e-30) {
+        if (!isfinite(pAp) || pAp <= 0.0) {
             free(r); free(p); free(Ap);
             set_error("CG breakdown: p^T A p ≈ 0");
             return -1;
@@ -3152,17 +3139,19 @@ EXPORT int conv_1d(const double* a, int na, const double* b, int nb,
     if (na > 1000000 || nb > 1000000) {
         set_error("Sequence length too large (max 1000000)"); return -1;
     }
+    if ((uint64_t)na * (uint64_t)nb > UINT64_C(100000000)) {
+        set_error("Convolution workload too large"); return -1;
+    }
     int nc = na + nb - 1;
     if (max_out < nc) { set_error("Output buffer too small"); return -1; }
     clear_error();
 
     for (int k = 0; k < nc; k++) {
         double sum = 0.0;
-        for (int i = 0; i < na; i++) {
-            int j = k - i;
-            if (j >= 0 && j < nb) {
-                sum += a[i] * b[j];
-            }
+        const int first = k >= nb ? k - nb + 1 : 0;
+        const int last = k < na ? k : na - 1;
+        for (int i = first; i <= last; i++) {
+            sum += a[i] * b[k - i];
         }
         out[k] = sum;
     }

@@ -26,13 +26,16 @@ def loan_monthly_payment(principal: float, annual_rate: float,
     float or None
         Monthly payment amount, or None on invalid input.
     """
-    if principal <= 0 or months <= 0 or annual_rate < 0:
+    if (not math.isfinite(principal) or not math.isfinite(annual_rate)
+            or principal <= 0 or months <= 0 or annual_rate < 0):
         return None
-    if annual_rate == 0:
+    r = annual_rate / 1200.0
+    if r == 0:
         return principal / months
-    r = annual_rate / 100.0 / 12.0
-    factor = (1 + r) ** months
-    return principal * r * factor / (factor - 1)
+    # expm1/log1p avoid cancellation at tiny rates and overflow for long terms.
+    denominator = -math.expm1(-months * math.log1p(r))
+    result = principal * (r / denominator)
+    return result if math.isfinite(result) else None
 
 
 def loan_total_payment(principal: float, annual_rate: float,
@@ -200,7 +203,8 @@ def irr(cashflows: List[float], guess: float = 10.0,
         elif r_new > 10.0:
             r_new = 10.0
         if abs(r_new - r) < tol:
-            return r_new * 100.0
+            r = r_new
+            break
         r = r_new
     if abs(1 + r) < 1e-10:
         return None

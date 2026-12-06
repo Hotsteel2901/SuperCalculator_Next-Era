@@ -559,10 +559,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
             'Type directly or tap keys · long-press pins · Ctrl/⌘+Z undo',
             '支持直接键入与点选符号联动 · 长按收藏 · Ctrl/⌘+Z 撤销',
           ),
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-            fontSize: 10.5,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 10.5),
         ),
       ],
     );
@@ -618,9 +616,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
             children: <Widget>[
               Text(
                 nextEraText(context, 'Smart quick input', '智能快捷输入'),
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
               Text(
                 nextEraText(
@@ -628,9 +625,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                   'Live editor · auto-fix · smart completions',
                   '实时编辑 · 全能纠错 · 上下文智能补全',
                 ),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -1125,9 +1121,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
           const SizedBox(width: 6),
           Text(
             nextEraText(context, 'Frequent', '常用'),
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -1200,9 +1195,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -1282,9 +1276,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                 'Expressions you plot will appear here',
                 '绘制过的表达式会显示在这里',
               ),
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -1323,17 +1316,15 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                       _expressionFromHistory(entry.expression),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(fontFamily: 'monospace'),
                     ),
                     Text(
                       entry.result,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ],
                 ),

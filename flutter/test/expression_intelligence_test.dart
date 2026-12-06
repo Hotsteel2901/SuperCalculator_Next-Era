@@ -20,31 +20,31 @@ void main() {
         ExpressionEngine.evaluate('2sin(x)', x: math.pi / 2),
         closeTo(2, 1e-12),
       );
-      expect(
-        ExpressionEngine.evaluate('(x+1)(x-1)', x: 5),
-        closeTo(24, 1e-12),
-      );
+      expect(ExpressionEngine.evaluate('(x+1)(x-1)', x: 5), closeTo(24, 1e-12));
     });
   });
 
   group('Extended high-precision computation engine', () {
-    test('supports multi-arg, hyperbolic, special and comparison functions', () {
-      expect(ExpressionEngine.evaluate('min(5, 2, 8)'), 2);
-      expect(ExpressionEngine.evaluate('max(5, 2, 8)'), 8);
-      expect(ExpressionEngine.evaluate('clamp(12, 0, 10)'), 10);
-      expect(ExpressionEngine.evaluate('hypot(3, 4)'), closeTo(5, 1e-12));
-      expect(ExpressionEngine.evaluate('log(8, 2)'), closeTo(3, 1e-12));
-      expect(ExpressionEngine.evaluate('log2(16)'), closeTo(4, 1e-12));
-      expect(ExpressionEngine.evaluate('cbrt(-8)'), closeTo(-2, 1e-12));
-      expect(ExpressionEngine.evaluate('(-8)^(1/3)'), closeTo(-2, 1e-12));
-      expect(ExpressionEngine.evaluate('tanh(500)'), closeTo(1, 1e-12));
-      expect(ExpressionEngine.evaluate('tanh(-500)'), closeTo(-1, 1e-12));
-      expect(ExpressionEngine.evaluate('ncr(10, 3)'), closeTo(120, 1e-12));
-      expect(ExpressionEngine.evaluate('gcd(48, 18)'), closeTo(6, 1e-12));
-      expect(ExpressionEngine.evaluate('lcm(12, 18)'), closeTo(36, 1e-12));
-      expect(ExpressionEngine.evaluate('(x >= 0) * x^2', x: 3), 9);
-      expect(ExpressionEngine.evaluate('(x >= 0) * x^2', x: -3), 0);
-    });
+    test(
+      'supports multi-arg, hyperbolic, special and comparison functions',
+      () {
+        expect(ExpressionEngine.evaluate('min(5, 2, 8)'), 2);
+        expect(ExpressionEngine.evaluate('max(5, 2, 8)'), 8);
+        expect(ExpressionEngine.evaluate('clamp(12, 0, 10)'), 10);
+        expect(ExpressionEngine.evaluate('hypot(3, 4)'), closeTo(5, 1e-12));
+        expect(ExpressionEngine.evaluate('log(8, 2)'), closeTo(3, 1e-12));
+        expect(ExpressionEngine.evaluate('log2(16)'), closeTo(4, 1e-12));
+        expect(ExpressionEngine.evaluate('cbrt(-8)'), closeTo(-2, 1e-12));
+        expect(ExpressionEngine.evaluate('(-8)^(1/3)'), closeTo(-2, 1e-12));
+        expect(ExpressionEngine.evaluate('tanh(500)'), closeTo(1, 1e-12));
+        expect(ExpressionEngine.evaluate('tanh(-500)'), closeTo(-1, 1e-12));
+        expect(ExpressionEngine.evaluate('ncr(10, 3)'), closeTo(120, 1e-12));
+        expect(ExpressionEngine.evaluate('gcd(48, 18)'), closeTo(6, 1e-12));
+        expect(ExpressionEngine.evaluate('lcm(12, 18)'), closeTo(36, 1e-12));
+        expect(ExpressionEngine.evaluate('(x >= 0) * x^2', x: 3), 9);
+        expect(ExpressionEngine.evaluate('(x >= 0) * x^2', x: -3), 0);
+      },
+    );
 
     test('Richardson-extrapolated derivatives achieve high precision', () {
       expect(DartComputation.derivative('sin(x)', 0), closeTo(1, 1e-11));

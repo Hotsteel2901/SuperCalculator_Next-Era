@@ -1115,7 +1115,6 @@ class _ExpressionField extends StatelessWidget {
   }
 }
 
-
 String _formatResultWithExact(double value, int? precision) {
   final base = formatNumber(value, precision: precision);
   final exact = ExpressionIntelligence.recognizeExactForm(value);

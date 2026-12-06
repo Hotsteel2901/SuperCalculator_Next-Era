@@ -17,7 +17,7 @@ class CalcEvaluation {
   final String backend;
   final String? error;
 
-  bool get isSuccess => value != null && error == null;
+  bool get isSuccess => value?.isFinite == true && error == null;
 }
 
 abstract interface class CalcBackend {

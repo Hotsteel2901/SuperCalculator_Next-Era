@@ -17,6 +17,7 @@ Each distribution provides:
   - Random sampling (for visualization)
 """
 
+import math
 import numpy as np
 from typing import Any
 
@@ -41,66 +42,40 @@ def _trapz(y: np.ndarray, x: np.ndarray) -> float:
 #  Helper: Gamma and Beta functions via Lanczos approximation
 # ---------------------------------------------------------------------------
 
-def _gamma_lanczos(z: np.ndarray) -> np.ndarray:
-    """Lanczos approximation for the Gamma function."""
-    z = np.asarray(z, dtype=np.float64)
-    # Reflection formula for z < 0.5
-    mask = z < 0.5
-    result = np.zeros_like(z)
-    if np.any(mask):
-        result[mask] = np.pi / (
-            np.sin(np.pi * z[mask]) * _gamma_lanczos(1.0 - z[mask])
-        )
-    if np.any(~mask):
-        zz = z[~mask] - 1.0
-        g = 7
-        c = np.array([
-            0.99999999999980993, 676.5203681218851, -1259.1392167224028,
-            771.32342877765313, -176.61502916214059, 12.507343278686905,
-            -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7
-        ])
-        x = c[0]
-        for k in range(1, len(c)):
-            x += c[k] / (zz + k)
-        t = zz + g + 0.5
-        result[~mask] = np.sqrt(2 * np.pi) * (t ** (zz + 0.5)) * np.exp(-t) * x
-    return result
-
-
-def _gamma_scalar(z: float) -> float:
-    """Scalar wrapper for _gamma_lanczos."""
-    return float(_gamma_lanczos(np.array([z]))[0])
-
-
 def _beta_inc_reg(a: float, b: float, x: float) -> float:
-    """Regularized incomplete beta function I_x(a, b) via Gauss-Legendre quadrature."""
-    if x <= 0.0:
+    """Regularized incomplete beta via a bounded continued fraction."""
+    if not all(math.isfinite(v) for v in (a, b, x)) or a <= 0 or b <= 0:
+        return math.nan
+    if x <= 0:
         return 0.0
-    if x >= 1.0:
+    if x >= 1:
         return 1.0
-    # Use symmetry if x > (a+1)/(a+b+2)
     if x > (a + 1) / (a + b + 2):
         return 1.0 - _beta_inc_reg(b, a, 1.0 - x)
-    lbeta = np.log(_gamma_scalar(a)) + np.log(_gamma_scalar(b)) - np.log(_gamma_scalar(a + b))
 
-    # Use composite Simpson's rule with fixed steps (fast and accurate enough)
-    n = 500  # number of subintervals (must be even)
-    h = x / n
-    # Simpson's rule: h/3 * (f(0) + 4*f(h) + 2*f(2h) + ... + 4*f((n-1)h) + f(x))
-    def integrand(t: float) -> float:
-        if t <= 0.0 or t >= 1.0:
-            return 0.0
-        return np.exp((a - 1) * np.log(t) + (b - 1) * np.log(1.0 - t) - lbeta)
+    def nonzero(v: float) -> float:
+        return v if abs(v) >= 1e-300 else math.copysign(1e-300, v)
 
-    total = integrand(0.0) + integrand(x)
-    for i in range(1, n):
-        t = i * h
-        if i % 2 == 0:
-            total += 2.0 * integrand(t)
-        else:
-            total += 4.0 * integrand(t)
-    result = h / 3.0 * total
-    return max(0.0, min(1.0, result))
+    qab = a + b
+    c = 1.0
+    d = 1.0 / nonzero(1.0 - qab * x / (a + 1))
+    h = d
+    for m in range(1, 1001):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((a - 1 + m2) * (a + m2))
+        d = 1.0 / nonzero(1.0 + aa * d)
+        c = nonzero(1.0 + aa / c)
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (a + 1 + m2))
+        d = 1.0 / nonzero(1.0 + aa * d)
+        c = nonzero(1.0 + aa / c)
+        delta = d * c
+        h *= delta
+        if abs(delta - 1) < 3e-14:
+            log_factor = (a * math.log(x) + b * math.log1p(-x)
+                          - math.lgamma(a) - math.lgamma(b) + math.lgamma(a + b))
+            return min(1.0, max(0.0, math.exp(log_factor) * h / a))
+    return math.nan
 
 
 def _igamma(a: float, x: float) -> float:
@@ -116,20 +91,22 @@ def _igamma(a: float, x: float) -> float:
         ap = a
         summation = 1.0 / a
         delta = summation
-        for _ in range(1, 300):
+        for _ in range(1, 20000):
             ap += 1.0
             delta *= x / ap
             summation += delta
             if abs(delta) < abs(summation) * 1e-15:
                 break
-        return summation * np.exp(-x + a * np.log(x) - np.log(_gamma_scalar(a)))
+        else:
+            return math.nan
+        return summation * np.exp(-x + a * np.log(x) - math.lgamma(a))
     else:
         # Continued fraction
         b = x + 1.0 - a
         c = 1e30
         d = 1.0 / b
         h = d
-        for i in range(1, 300):
+        for i in range(1, 20000):
             an = -i * (i - a)
             b += 2.0
             d = an * d + b
@@ -141,9 +118,11 @@ def _igamma(a: float, x: float) -> float:
             d = 1.0 / d
             delta = d * c
             h *= delta
-            if abs(delta - 1.0) < 1e-10:
+            if abs(delta - 1.0) < 1e-14:
                 break
-        return 1.0 - h * np.exp(-x + a * np.log(x) - np.log(_gamma_scalar(a)))
+        else:
+            return math.nan
+        return 1.0 - h * np.exp(-x + a * np.log(x) - math.lgamma(a))
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +135,7 @@ class NormalDist:
     def __init__(self, mu: float = 0.0, sigma: float = 1.0):
         self.mu = float(mu)
         self.sigma = float(abs(sigma))
-        if self.sigma == 0:
+        if not math.isfinite(self.mu) or not math.isfinite(self.sigma) or self.sigma == 0:
             raise ValueError("sigma must be positive")
 
     def pdf(self, x: ArrayLike) -> np.ndarray:
@@ -229,44 +208,27 @@ class StudentTDist:
 
     def __init__(self, nu: float = 1.0):
         self.nu = float(nu)
-        if self.nu <= 0:
+        if not math.isfinite(self.nu) or self.nu <= 0:
             raise ValueError("nu must be positive")
 
     def pdf(self, x: ArrayLike) -> np.ndarray:
         x = np.asarray(x, dtype=np.float64)
         nu = self.nu
-        coeff = _gamma_scalar((nu + 1) / 2) / \
-                (np.sqrt(nu * np.pi) * _gamma_scalar(nu / 2))
+        coeff = math.exp(math.lgamma((nu + 1) / 2) - math.lgamma(nu / 2)) / math.sqrt(nu * math.pi)
         return coeff * (1.0 + x * x / nu) ** (-(nu + 1) / 2)
 
     def cdf(self, x: ArrayLike) -> np.ndarray:
         x = np.asarray(x, dtype=np.float64)
         result = np.zeros_like(x)
-        x_flat = x.ravel()
-        for i in range(x_flat.size):
-            xi_val = float(x_flat[i])
-            threshold = max(15.0, 3.0 * np.sqrt(self.nu) + 5.0)
-            if xi_val < -threshold:
-                result.flat[i] = 0.0
-            elif xi_val > threshold:
-                result.flat[i] = 1.0
+        for i, value in enumerate(x.ravel()):
+            xi = float(value)
+            if math.isnan(xi):
+                result.flat[i] = math.nan
+            elif xi == 0:
+                result.flat[i] = 0.5
             else:
-                # Use symmetry: CDF(x) = 0.5 + integral from 0 to x of PDF(t) dt
-                n = 1000
-                if abs(xi_val) < 1e-15:
-                    result.flat[i] = 0.5
-                elif xi_val > 0:
-                    # Vectorized trapezoidal integration
-                    t_vals = np.linspace(0, xi_val, n + 1)
-                    pdf_vals = self.pdf(t_vals)
-                    total = _trapz(pdf_vals, t_vals)
-                    result.flat[i] = 0.5 + total
-                else:
-                    # CDF(x) = 1 - CDF(-x) for x < 0
-                    t_vals = np.linspace(0, -xi_val, n + 1)
-                    pdf_vals = self.pdf(t_vals)
-                    total = _trapz(pdf_vals, t_vals)
-                    result.flat[i] = 0.5 - total
+                beta = _beta_inc_reg(self.nu / 2, 0.5, self.nu / (self.nu + xi * xi))
+                result.flat[i] = 1.0 - beta / 2 if xi > 0 else beta / 2
         return result
 
     def ppf(self, q: float) -> float:
@@ -307,7 +269,7 @@ class ChiSquaredDist:
 
     def __init__(self, k: float = 1.0):
         self.k = float(k)
-        if self.k <= 0:
+        if not math.isfinite(self.k) or self.k <= 0:
             raise ValueError("k must be positive")
 
     def pdf(self, x: ArrayLike) -> np.ndarray:
@@ -317,7 +279,7 @@ class ChiSquaredDist:
         mask = x > 0
         xm = x[mask]
         log_pdf = (k / 2 - 1) * np.log(xm) - xm / 2 - \
-                  (k / 2) * np.log(2) - np.log(_gamma_scalar(k / 2))
+                  (k / 2) * np.log(2) - math.lgamma(k / 2)
         result[mask] = np.exp(log_pdf)
         return result
 
@@ -365,7 +327,7 @@ class FDist:
     def __init__(self, d1: float = 1.0, d2: float = 1.0):
         self.d1 = float(d1)
         self.d2 = float(d2)
-        if self.d1 <= 0 or self.d2 <= 0:
+        if not math.isfinite(self.d1) or not math.isfinite(self.d2) or self.d1 <= 0 or self.d2 <= 0:
             raise ValueError("d1 and d2 must be positive")
 
     def pdf(self, x: ArrayLike) -> np.ndarray:
@@ -377,9 +339,9 @@ class FDist:
         log_pdf = (d1 / 2) * np.log(d1) + (d2 / 2) * np.log(d2) + \
                   ((d1 / 2) - 1) * np.log(xm) - \
                   ((d1 + d2) / 2) * np.log(d1 * xm + d2) + \
-                  np.log(_gamma_scalar((d1 + d2) / 2)) - \
-                  np.log(_gamma_scalar(d1 / 2)) - \
-                  np.log(_gamma_scalar(d2 / 2))
+                  math.lgamma((d1 + d2) / 2) - \
+                  math.lgamma(d1 / 2) - \
+                  math.lgamma(d2 / 2)
         result[mask] = np.exp(log_pdf)
         return result
 
@@ -437,6 +399,9 @@ class BinomialDist:
         result = np.zeros_like(k)
         k_flat = k.ravel()
         for i in range(k_flat.size):
+            if not math.isfinite(k_flat[i]):
+                result.flat[i] = math.nan if math.isnan(k_flat[i]) else 0.0
+                continue
             ki_val = int(float(k_flat[i]))
             if float(k_flat[i]) != ki_val:
                 result.flat[i] = 0.0
@@ -447,43 +412,48 @@ class BinomialDist:
                 elif self.p == 1.0:
                     result.flat[i] = 1.0 if ki_val == self.n else 0.0
                 else:
-                    log_pmf = (np.log(_gamma_scalar(self.n + 1)) -
-                               np.log(_gamma_scalar(ki_val + 1)) -
-                               np.log(_gamma_scalar(self.n - ki_val + 1)) +
+                    log_pmf = (math.lgamma(self.n + 1) -
+                               math.lgamma(ki_val + 1) -
+                               math.lgamma(self.n - ki_val + 1) +
                                ki_val * np.log(self.p) +
-                               (self.n - ki_val) * np.log(1 - self.p))
+                               (self.n - ki_val) * math.log1p(-self.p))
                     result.flat[i] = np.exp(log_pmf)
         return result
 
     def cdf(self, x: ArrayLike) -> np.ndarray:
         x = np.asarray(x, dtype=np.float64)
         result = np.zeros_like(x)
-        x_flat = x.ravel()
-        for i in range(x_flat.size):
-            xi_val = int(np.floor(float(x_flat[i])))
-            if xi_val < 0:
+        for i, value in enumerate(x.ravel()):
+            if math.isnan(value):
+                result.flat[i] = math.nan
+            elif value < 0:
                 result.flat[i] = 0.0
-            elif xi_val >= self.n:
+            elif value >= self.n or self.p == 0:
                 result.flat[i] = 1.0
-            else:
-                total = 0.0
-                for k in range(xi_val + 1):
-                    total += float(self.pmf(np.array([k], dtype=np.float64))[0])
-                result.flat[i] = min(total, 1.0)
+            elif self.p != 1:
+                k = math.floor(value)
+                result.flat[i] = _beta_inc_reg(self.n - k, k + 1, 1 - self.p)
         return result
 
     def ppf(self, q: float) -> int:
         q = float(q)
-        if q <= 0:
+        if not math.isfinite(q) or not 0 <= q <= 1:
+            raise ValueError("q must be in [0, 1]")
+        if q == 0 or self.p == 0:
             return 0
-        if q >= 1:
+        if q == 1 or self.p == 1:
             return self.n
-        total = 0.0
-        for k in range(self.n + 1):
-            total += float(self.pmf(k))
-            if total >= q:
-                return k
-        return self.n
+        lo, hi = 0, self.n
+        while lo < hi:
+            mid = (lo + hi) // 2
+            value = float(self.cdf(mid))
+            if not math.isfinite(value):
+                raise ArithmeticError("Binomial CDF did not converge")
+            if value >= q:
+                hi = mid
+            else:
+                lo = mid + 1
+        return lo
 
     def mean(self) -> float:
         return self.n * self.p
@@ -501,7 +471,7 @@ class PoissonDist:
 
     def __init__(self, lam: float = 1.0):
         self.lam = float(lam)
-        if self.lam < 0:
+        if not math.isfinite(self.lam) or self.lam < 0:
             raise ValueError("lambda must be non-negative")
 
     def pmf(self, k: ArrayLike) -> np.ndarray:
@@ -509,6 +479,9 @@ class PoissonDist:
         result = np.zeros_like(k)
         k_flat = k.ravel()
         for i in range(k_flat.size):
+            if not math.isfinite(k_flat[i]):
+                result.flat[i] = math.nan if math.isnan(k_flat[i]) else 0.0
+                continue
             ki_val = int(float(k_flat[i]))
             if float(k_flat[i]) != ki_val:
                 result.flat[i] = 0.0
@@ -518,43 +491,52 @@ class PoissonDist:
                     result.flat[i] = 1.0 if ki_val == 0 else 0.0
                 else:
                     log_pmf = ki_val * np.log(self.lam) - self.lam - \
-                              np.log(_gamma_scalar(ki_val + 1))
+                              math.lgamma(ki_val + 1)
                     result.flat[i] = np.exp(log_pmf)
         return result
 
     def cdf(self, x: ArrayLike) -> np.ndarray:
         x = np.asarray(x, dtype=np.float64)
         result = np.zeros_like(x)
-        x_flat = x.ravel()
-        for i in range(x_flat.size):
-            xi_val = int(np.floor(float(x_flat[i])))
-            if xi_val < 0:
+        for i, value in enumerate(x.ravel()):
+            if math.isnan(value):
+                result.flat[i] = math.nan
+            elif value < 0:
                 result.flat[i] = 0.0
+            elif self.lam == 0 or math.isinf(value):
+                result.flat[i] = 1.0
             else:
-                total = 0.0
-                for k in range(xi_val + 1):
-                    total += float(self.pmf(np.array([k], dtype=np.float64))[0])
-                result.flat[i] = min(total, 1.0)
+                result.flat[i] = 1.0 - _igamma(math.floor(value) + 1, self.lam)
         return result
 
     def ppf(self, q: float) -> int:
         q = float(q)
-        if q <= 0:
+        if not math.isfinite(q) or not 0 <= q <= 1:
+            raise ValueError("q must be in [0, 1]")
+        if q == 0 or self.lam == 0:
             return 0
-        if q >= 1:
-            if self.lam == 0:
-                return 0
-            return int(self.lam + 10 * np.sqrt(self.lam))
-        total = 0.0
-        k = 0
-        cap = max(1000, int(self.lam * 4) + 100)
-        while True:
-            total += float(self.pmf(k))
-            if total >= q:
-                return k
-            k += 1
-            if k > cap:
-                return k - 1
+        if q == 1:
+            raise ValueError("Poisson quantile is unbounded at q=1")
+        lo, hi = 0, max(1, math.ceil(self.lam * 2))
+        for _ in range(64):
+            value = float(self.cdf(hi))
+            if not math.isfinite(value):
+                raise ArithmeticError("Poisson CDF did not converge")
+            if value >= q:
+                break
+            hi *= 2
+        else:
+            raise ArithmeticError("Poisson quantile did not converge")
+        while lo < hi:
+            mid = (lo + hi) // 2
+            value = float(self.cdf(mid))
+            if not math.isfinite(value):
+                raise ArithmeticError("Poisson CDF did not converge")
+            if value >= q:
+                hi = mid
+            else:
+                lo = mid + 1
+        return lo
 
     def mean(self) -> float:
         return self.lam
