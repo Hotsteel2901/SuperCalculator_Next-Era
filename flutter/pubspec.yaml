@@ -13,6 +13,9 @@ dependencies:
     sdk: flutter
   intl: ^0.20.3
   cupertino_icons: ^1.0.8
+  # The exact Prism runtime used by FlClash; see third_party/prism_ui/NOTICE.supercalculator.
+  prism_ui:
+    path: third_party/prism_ui
   material_ui: ^1.11.0
   cupertino_ui: ^1.1.6
   ffi: ^2.1.3
@@ -41,9 +44,19 @@ flutter:
   generate: true
   assets:
     - assets/presets/
+    - third_party/prism_ui/NOTICE.supercalculator
+    - assets/fonts/NOTICE.txt
 
-  # Fonts will be added after the license inventory is completed. Until then
-  # the Material typography fallback is used consistently on every platform.
+  fonts:
+    - family: SCWorkbench
+      fonts:
+        - asset: assets/fonts/SCWorkbench.otf
+    - family: SCMath
+      fonts:
+        - asset: assets/fonts/SCMath.ttf
+    - family: SCIndices
+      fonts:
+        - asset: assets/fonts/SCIndices.ttf
 
   # Keep this project on the stable Flutter channel. CI verifies the exact
   # SDK before running pub get.

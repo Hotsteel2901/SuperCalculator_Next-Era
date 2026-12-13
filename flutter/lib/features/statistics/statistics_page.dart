@@ -1,10 +1,12 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../core/backend/providers.dart';
 import '../../core/compute/calculation_models.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class StatisticsPage extends ConsumerStatefulWidget {
@@ -47,7 +49,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _data,
                   minLines: 3,
                   maxLines: 8,
@@ -62,7 +64,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
-                FilledButton.icon(
+                p.FilledButton.icon(
                   onPressed: _busy ? null : _calculate,
                   icon: const Icon(Icons.calculate_outlined),
                   label: Text(
@@ -73,7 +75,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
             ),
           ),
           const SizedBox(height: 16),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy) const p.LinearProgressIndicator(),
           if (_error != null) ...<Widget>[
             ResultCard(value: '', error: _error),
             const SizedBox(height: 16),
@@ -125,7 +127,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
               children: <Widget>[
                 SizedBox(width: 124, child: Text(label)),
                 Expanded(
-                  child: LinearProgressIndicator(
+                  child: p.LinearProgressIndicator(
                     value: peak == 0 ? 0 : counts[index] / peak,
                     minHeight: 18,
                   ),

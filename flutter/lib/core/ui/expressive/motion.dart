@@ -93,6 +93,46 @@ class _PressableScaleState extends State<PressableScale>
   );
   bool _hovered = false;
   bool _focused = false;
+  int? _pointer;
+  Offset? _down;
+  bool get _reduce =>
+      MediaQuery.disableAnimationsOf(context) ||
+      SuperCalcDesignTokens.of(context).motionScale == 0;
+
+  void _release(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    _pointer = null;
+    _down = null;
+    _setPressed(false);
+  }
+
+  @override
+  void didUpdateWidget(PressableScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_interactive) {
+      _pointer = null;
+      _down = null;
+      _controller.value = 0;
+    }
+  }
+
+  KeyEventResult _key(FocusNode focus, KeyEvent event) {
+    if (!focus.hasPrimaryFocus ||
+        !_interactive ||
+        !const [
+          LogicalKeyboardKey.enter,
+          LogicalKeyboardKey.numpadEnter,
+          LogicalKeyboardKey.space,
+        ].contains(event.logicalKey)) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) _setPressed(true);
+    if (event is KeyUpEvent) {
+      _setPressed(false);
+      _handleTap();
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   void dispose() {
@@ -104,6 +144,10 @@ class _PressableScaleState extends State<PressableScale>
       widget.enabled && (widget.onTap != null || widget.onLongPress != null);
 
   void _setPressed(bool pressed) {
+    if (_reduce) {
+      _controller.value = 0;
+      return;
+    }
     final tokens = SuperCalcDesignTokens.of(context);
     ExpressiveMotion.animateTo(
       _controller,
@@ -127,7 +171,7 @@ class _PressableScaleState extends State<PressableScale>
   @override
   Widget build(BuildContext context) {
     final tokens = SuperCalcDesignTokens.of(context);
-    final reduceMotion = tokens.motionScale == 0;
+    final reduceMotion = _reduce;
     final hoverScale = _hovered && _interactive && !reduceMotion
         ? widget.scaleOnHover
         : 1.0;
@@ -150,8 +194,11 @@ class _PressableScaleState extends State<PressableScale>
       onExit: (_) => setState(() => _hovered = false),
       child: Focus(
         focusNode: widget.focusNode,
+        onKeyEvent: _key,
+        canRequestFocus: _interactive,
         autofocus: widget.autofocus,
         onFocusChange: (value) {
+          if (!value && _pointer == null) _setPressed(false);
           setState(() => _focused = value);
           widget.onFocusChange?.call(value);
         },
@@ -160,8 +207,7 @@ class _PressableScaleState extends State<PressableScale>
           onTap: _interactive ? _handleTap : null,
           onLongPress: widget.onLongPress == null ? null : _handleLongPress,
           onSecondaryTap: widget.onSecondaryTap,
-          onTapDown: _interactive ? (_) => _setPressed(true) : null,
-          onTapUp: _interactive ? (_) => _setPressed(false) : null,
+          excludeFromSemantics: true,
           onTapCancel: _interactive ? () => _setPressed(false) : null,
           child: AnimatedContainer(
             duration: tokens.scaled(const Duration(milliseconds: 180)),
@@ -181,14 +227,30 @@ class _PressableScaleState extends State<PressableScale>
       ),
     );
 
-    if (semantics != null) {
-      content = Semantics(
-        button: _interactive,
-        label: semantics,
+    return Semantics(
+      button: _interactive,
+      label: semantics,
+      onTap: _interactive && widget.onTap != null ? _handleTap : null,
+      onLongPress: _interactive && widget.onLongPress != null
+          ? _handleLongPress
+          : null,
+      child: Listener(
+        onPointerDown: (event) {
+          if (!_interactive || _pointer != null || event.buttons != 1) return;
+          _pointer = event.pointer;
+          _down = event.position;
+          _setPressed(true);
+        },
+        onPointerMove: (event) {
+          if (_down != null && (event.position - _down!).distance > 18) {
+            _release(event);
+          }
+        },
+        onPointerUp: _release,
+        onPointerCancel: _release,
         child: content,
-      );
-    }
-    return content;
+      ),
+    );
   }
 }
 
@@ -228,10 +290,14 @@ class _StaggeredEntryState extends State<StaggeredEntry>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
     final tokens = SuperCalcDesignTokens.of(context);
-    final reduce = widget.disabled || tokens.motionScale == 0;
+    final reduce =
+        widget.disabled ||
+        tokens.motionScale == 0 ||
+        MediaQuery.disableAnimationsOf(context);
+    if (_started && !reduce) return;
+    _started = true;
+    _delay?.cancel();
     if (reduce) {
       _controller.value = 1;
     } else {
@@ -251,10 +317,7 @@ class _StaggeredEntryState extends State<StaggeredEntry>
 
   @override
   Widget build(BuildContext context) {
-    final curved = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
+    final curved = _controller.drive(CurveTween(curve: Curves.easeOutCubic));
     return FadeTransition(
       opacity: curved,
       child: SlideTransition(
@@ -266,45 +329,6 @@ class _StaggeredEntryState extends State<StaggeredEntry>
       ),
     );
   }
-}
-
-/// A page route that combines the Material 3 Expressive fade-through
-/// transition with a spring-driven scale, without snapshotting (so live plots
-/// keep rendering during the transition).
-class ExpressivePageRoute<T> extends PageRouteBuilder<T> {
-  ExpressivePageRoute({
-    required WidgetBuilder builder,
-    super.settings,
-    super.fullscreenDialog,
-  }) : super(
-         transitionDuration: const Duration(milliseconds: 320),
-         reverseTransitionDuration: const Duration(milliseconds: 240),
-         pageBuilder: (context, animation, secondaryAnimation) =>
-             builder(context),
-         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-           final curved = CurvedAnimation(
-             parent: animation,
-             curve: Curves.easeOutCubic,
-             reverseCurve: Curves.easeInCubic,
-           );
-           return FadeTransition(
-             opacity: curved,
-             child: SlideTransition(
-               position: Tween<Offset>(
-                 begin: const Offset(0.02, 0.03),
-                 end: Offset.zero,
-               ).animate(curved),
-               child: child,
-             ),
-           );
-         },
-       );
-
-  @override
-  bool get opaque => true;
-
-  @override
-  bool get barrierDismissible => false;
 }
 
 /// A number that counts up with a spring when its value changes.

@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 
+import '../app/theme/prism_host.dart';
 import 'generated/app_localizations.dart';
 
 /// Localization delegates for the Material 3 Expressive application.
@@ -16,6 +17,7 @@ import 'generated/app_localizations.dart';
 const List<LocalizationsDelegate<dynamic>> appLocalizationsDelegates =
     <LocalizationsDelegate<dynamic>>[
       AppLocalizations.delegate,
+      PrismStringsDelegate(),
       GlobalMaterialLocalizations.delegate,
       GlobalCupertinoLocalizations.delegate,
       GlobalWidgetsLocalizations.delegate,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/design_tokens.dart';
+import '../../core/ui/expressive/expressive_widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class FeaturePlaceholderPage extends StatelessWidget {
@@ -28,7 +29,8 @@ class FeaturePlaceholderPage extends StatelessWidget {
               padding: EdgeInsets.all(tokens.pagePadding),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: Card(
+                child: AppCard(
+                  padding: EdgeInsets.zero,
                   color: scheme.surfaceContainerLow,
                   child: Padding(
                     padding: EdgeInsets.all(tokens.pagePadding),

@@ -12,9 +12,13 @@ package metadata are **SuperCalculator - Next Era**.
 
 ## What is delivered in the Flutter workbench
 
-- Material 3 Expressive-compatible theme tokens, light/dark themes, reduced-motion
-  handling, responsive NavigationRail/NavigationBar layouts and English/Simplified
-  Chinese localization.
+- [Prism workbench](docs/prism-workbench.md): real `prism_ui` 0.1.3 at the
+  FlClash gitlink, responsive Prism dock/sidebar, shared card-to-tool transitions,
+  predictive Android back, English/Simplified Chinese, light/dark, reduced motion
+  and local Web fallbacks for the calculator's Chinese and mathematical glyphs.
+  Existing Material 3 Expressive tokens, Riverpod and calculation contracts remain.
+- Android: use **Flutter Platform Builds** or `tool/bootstrap_flutter_platforms.sh`.
+  The separate legacy Android APK workflow does not package this Flutter UI.
 - A Settings page for the whole shell: system/light/dark theme selection, a
   Material You dynamic-color (Monet) switch that reports unsupported platforms,
   selectable Expressive intensity (Foundational/Excellent/Transformative) and an

@@ -1,11 +1,15 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../core/backend/providers.dart';
 import '../../core/compute/calculation_models.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/plot/plot_point.dart';
+import '../../core/ui/back_layers.dart';
+import '../../core/ui/expressive/expressive_widgets.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class OdePage extends ConsumerStatefulWidget {
@@ -28,6 +32,11 @@ class _OdePageState extends ConsumerState<OdePage> {
   String? _result;
   String? _error;
   bool _busy = false;
+
+  void _changeComparison(bool enabled) {
+    DraftBoundary.mark(context, this, !enabled);
+    setState(() => _compareMethods = enabled);
+  }
 
   @override
   void dispose() {
@@ -58,7 +67,7 @@ class _OdePageState extends ConsumerState<OdePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _expression,
                   decoration: InputDecoration(
                     labelText: nextEraText(context, 'f(x,y)', 'f(x,y)'),
@@ -77,8 +86,7 @@ class _OdePageState extends ConsumerState<OdePage> {
                     _numberField(_y0, nextEraText(context, 'y₀', 'y₀')),
                     _numberField(_xEnd, nextEraText(context, 'x end', '终点 x')),
                     _numberField(_steps, nextEraText(context, 'Steps', '步数')),
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
+                    WorkbenchChoice<String>(
                       initialValue: _method,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Method', '方法'),
@@ -92,7 +100,7 @@ class _OdePageState extends ConsumerState<OdePage> {
                                 'RKF45',
                               ]
                               .map(
-                                (value) => DropdownMenuItem(
+                                (value) => WorkbenchOption(
                                   value: value,
                                   child: Text(value),
                                 ),
@@ -103,24 +111,31 @@ class _OdePageState extends ConsumerState<OdePage> {
                     ),
                   ],
                 ),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    nextEraText(context, 'Compare all five methods', '比较五种方法'),
+                SettingsTile(
+                  title: nextEraText(
+                    context,
+                    'Compare all five methods',
+                    '比较五种方法',
                   ),
-                  subtitle: Text(
-                    nextEraText(
-                      context,
-                      'Overlay Euler, Heun, Midpoint, RK4 and RKF45.',
-                      '叠加 Euler、Heun、Midpoint、RK4 和 RKF45。',
-                    ),
+                  subtitle: nextEraText(
+                    context,
+                    'Overlay Euler, Heun, Midpoint, RK4 and RKF45.',
+                    '叠加 Euler、Heun、Midpoint、RK4 和 RKF45。',
                   ),
-                  value: _compareMethods,
-                  onChanged: _busy
+                  onTap: _busy
                       ? null
-                      : (value) => setState(() => _compareMethods = value),
+                      : () => _changeComparison(!_compareMethods),
+                  trailing: p.Switch(
+                    semanticLabel: nextEraText(
+                      context,
+                      'Compare all five methods',
+                      '比较五种方法',
+                    ),
+                    value: _compareMethods,
+                    onChanged: _busy ? null : _changeComparison,
+                  ),
                 ),
-                FilledButton.icon(
+                p.FilledButton.icon(
                   onPressed: _busy ? null : _solve,
                   icon: const Icon(Icons.play_arrow),
                   label: Text(
@@ -143,7 +158,7 @@ class _OdePageState extends ConsumerState<OdePage> {
           ),
           if (_busy) ...<Widget>[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(),
+            const p.LinearProgressIndicator(),
           ],
           if (_points.isNotEmpty) ...<Widget>[
             const SizedBox(height: 16),
@@ -178,7 +193,7 @@ class _OdePageState extends ConsumerState<OdePage> {
   }
 
   Widget _numberField(TextEditingController controller, String label) {
-    return TextField(
+    return WorkbenchField(
       controller: controller,
       decoration: InputDecoration(labelText: label),
       keyboardType: const TextInputType.numberWithOptions(

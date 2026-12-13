@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../core/backend/calc_backend.dart';
 import '../../core/backend/providers.dart';
@@ -8,6 +9,7 @@ import '../../core/compute/calculation_models.dart';
 import '../../core/compute/computation.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 
 String _calendarDefaultDate([int offsetDays = 0]) {
   final date = DateTime.now().toUtc().add(Duration(days: offsetDays));
@@ -148,7 +150,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           _customFunctionCard(context),
           if (_busy) ...<Widget>[
             const SizedBox(height: 16),
-            const LinearProgressIndicator(),
+            const p.LinearProgressIndicator(),
           ],
           if (_error != null) ...<Widget>[
             const SizedBox(height: 16),
@@ -177,8 +179,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           const SizedBox(height: 12),
           FormRow(
             children: <Widget>[
-              DropdownButtonFormField<String>(
-                isExpanded: true,
+              WorkbenchChoice<String>(
                 initialValue: _complexOperation,
                 decoration: InputDecoration(
                   labelText: nextEraText(context, 'Operation', '运算'),
@@ -199,16 +200,14 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                           'conjugate',
                         ]
                         .map(
-                          (value) => DropdownMenuItem(
-                            value: value,
-                            child: Text(value),
-                          ),
+                          (value) =>
+                              WorkbenchOption(value: value, child: Text(value)),
                         )
                         .toList(growable: false),
                 onChanged: (value) =>
                     setState(() => _complexOperation = value ?? 'add'),
               ),
-              FilledButton.icon(
+              p.FilledButton.icon(
                 onPressed: _busy ? null : _calculateComplex,
                 icon: const Icon(Icons.calculate_outlined),
                 label: Text(nextEraText(context, 'Calculate', '计算')),
@@ -239,8 +238,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
               _numberField(_integer, 'n', 'n'),
               _numberField(_integer2, 'm', 'm'),
               _numberField(_modulus, 'modulus', '模数'),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
+              WorkbenchChoice<String>(
                 initialValue: _integerOperation,
                 decoration: InputDecoration(
                   labelText: nextEraText(context, 'Operation', '运算'),
@@ -262,24 +260,21 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                           'bitwise shr',
                         ]
                         .map(
-                          (value) => DropdownMenuItem(
-                            value: value,
-                            child: Text(value),
-                          ),
+                          (value) =>
+                              WorkbenchOption(value: value, child: Text(value)),
                         )
                         .toList(growable: false),
                 onChanged: (value) =>
                     setState(() => _integerOperation = value ?? 'factor'),
               ),
-              DropdownButtonFormField<int>(
-                isExpanded: true,
+              WorkbenchChoice<int>(
                 initialValue: _bitwiseWidth,
                 decoration: InputDecoration(
                   labelText: nextEraText(context, 'Bit width', '位宽'),
                 ),
                 items: <int>[8, 16, 32]
                     .map(
-                      (value) => DropdownMenuItem<int>(
+                      (value) => WorkbenchOption<int>(
                         value: value,
                         child: Text('$value'),
                       ),
@@ -291,7 +286,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             ],
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
+          p.FilledButton.icon(
             onPressed: _busy ? null : _calculateInteger,
             icon: const Icon(Icons.functions),
             label: Text(nextEraText(context, 'Run number theory', '运行数论运算')),
@@ -318,8 +313,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
         children: <Widget>[
           FormRow(
             children: <Widget>[
-              DropdownButtonFormField<String>(
-                isExpanded: true,
+              WorkbenchChoice<String>(
                 initialValue: _distribution,
                 decoration: InputDecoration(
                   labelText: nextEraText(context, 'Distribution', '分布'),
@@ -327,17 +321,15 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                 items:
                     <String>['normal', 't', 'chi2', 'f', 'binomial', 'poisson']
                         .map(
-                          (value) => DropdownMenuItem(
-                            value: value,
-                            child: Text(value),
-                          ),
+                          (value) =>
+                              WorkbenchOption(value: value, child: Text(value)),
                         )
                         .toList(growable: false),
                 onChanged: (value) =>
                     setState(() => _distribution = value ?? 'normal'),
               ),
               _numberField(_distributionX, 'x / probability', 'x / 概率'),
-              TextField(
+              WorkbenchField(
                 controller: _distributionParameter,
                 decoration: InputDecoration(
                   labelText: nextEraText(context, 'Parameters', '参数'),
@@ -351,7 +343,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             ],
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
+          p.FilledButton.icon(
             onPressed: _busy ? null : _calculateDistribution,
             icon: const Icon(Icons.area_chart),
             label: Text(
@@ -381,8 +373,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          DropdownButtonFormField<String>(
-            isExpanded: true,
+          WorkbenchChoice<String>(
             initialValue: _financeOperation,
             decoration: InputDecoration(
               labelText: nextEraText(context, 'Operation', '运算'),
@@ -398,7 +389,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                       'retirement',
                     ]
                     .map(
-                      (value) => DropdownMenuItem<String>(
+                      (value) => WorkbenchOption<String>(
                         value: value,
                         child: Text(value),
                       ),
@@ -442,7 +433,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
+          p.FilledButton.icon(
             onPressed: _busy ? null : _calculateFinance,
             icon: const Icon(Icons.payments_outlined),
             label: Text(nextEraText(context, 'Calculate', '计算')),
@@ -466,8 +457,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          DropdownButtonFormField<String>(
-            isExpanded: true,
+          WorkbenchChoice<String>(
             initialValue: _probabilityOperation,
             decoration: InputDecoration(
               labelText: nextEraText(context, 'Operation', '运算'),
@@ -483,7 +473,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                       'bayes',
                     ]
                     .map(
-                      (value) => DropdownMenuItem<String>(
+                      (value) => WorkbenchOption<String>(
                         value: value,
                         child: Text(value),
                       ),
@@ -507,7 +497,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             ],
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
+          p.FilledButton.icon(
             onPressed: _busy ? null : _calculateProbability,
             icon: const Icon(Icons.calculate_outlined),
             label: Text(nextEraText(context, 'Calculate probability', '计算概率')),
@@ -531,18 +521,15 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          DropdownButtonFormField<String>(
-            isExpanded: true,
+          WorkbenchChoice<String>(
             initialValue: _calendarOperation,
             decoration: InputDecoration(
               labelText: nextEraText(context, 'Operation', '运算'),
             ),
             items: <String>['weekday', 'difference', 'add']
                 .map(
-                  (value) => DropdownMenuItem<String>(
-                    value: value,
-                    child: Text(value),
-                  ),
+                  (value) =>
+                      WorkbenchOption<String>(value: value, child: Text(value)),
                 )
                 .toList(growable: false),
             onChanged: (value) =>
@@ -551,14 +538,14 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           const SizedBox(height: 12),
           FormRow(
             children: <Widget>[
-              TextField(
+              WorkbenchField(
                 controller: _calendarDate,
                 decoration: InputDecoration(
                   labelText: nextEraText(context, 'Date', '日期'),
                   hintText: 'YYYY-MM-DD',
                 ),
               ),
-              TextField(
+              WorkbenchField(
                 controller: _calendarDate2,
                 decoration: InputDecoration(
                   labelText: nextEraText(context, 'Second date', '第二个日期'),
@@ -569,7 +556,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             ],
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
+          p.FilledButton.icon(
             onPressed: _busy ? null : _calculateCalendar,
             icon: const Icon(Icons.event_available_outlined),
             label: Text(nextEraText(context, 'Calculate date', '计算日期')),
@@ -597,7 +584,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          TextField(
+          WorkbenchField(
             controller: _customDefinitions,
             decoration: InputDecoration(
               labelText: nextEraText(context, 'Definitions', '定义'),
@@ -610,7 +597,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             style: const TextStyle(fontFamily: 'monospace'),
           ),
           const SizedBox(height: 12),
-          TextField(
+          WorkbenchField(
             controller: _customExpression,
             decoration: InputDecoration(
               labelText: nextEraText(context, 'Expression', '表达式'),
@@ -618,7 +605,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             style: const TextStyle(fontFamily: 'monospace'),
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
+          p.FilledButton.icon(
             onPressed: _busy ? null : _evaluateCustom,
             icon: const Icon(Icons.play_arrow),
             label: Text(
@@ -638,7 +625,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
-          TextField(
+          WorkbenchField(
             controller: _tableExpression,
             decoration: InputDecoration(
               labelText: nextEraText(context, 'f(x)', 'f(x)'),
@@ -663,12 +650,12 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             spacing: 12,
             runSpacing: 8,
             children: <Widget>[
-              OutlinedButton.icon(
+              p.OutlinedButton.icon(
                 onPressed: _busy ? null : _buildFunctionTable,
                 icon: const Icon(Icons.table_chart_outlined),
                 label: Text(nextEraText(context, 'Generate table', '生成函数表')),
               ),
-              OutlinedButton.icon(
+              p.OutlinedButton.icon(
                 onPressed: _tableResult == null
                     ? null
                     : () async {
@@ -703,7 +690,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
   }
 
   Widget _numberField(TextEditingController controller, String en, String zh) {
-    return TextField(
+    return WorkbenchField(
       controller: controller,
       decoration: InputDecoration(labelText: nextEraText(context, en, zh)),
       keyboardType: const TextInputType.numberWithOptions(

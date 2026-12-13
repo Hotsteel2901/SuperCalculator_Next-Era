@@ -2,12 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../app/theme/design_tokens.dart';
 import '../compute/computation.dart';
 import '../plot/plot_point.dart';
 import 'expressive/expressive_widgets.dart';
 import 'expressive/motion.dart';
+import 'flight.dart';
 
 String nextEraText(BuildContext context, String english, String chinese) {
   return Localizations.localeOf(context).languageCode == 'zh'
@@ -186,14 +188,9 @@ class ResultCard extends StatelessWidget {
     final copy = onCopy;
     return Semantics(
       liveRegion: true,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.all(18),
-        decoration: ShapeDecoration(
-          color: hasError ? scheme.errorContainer : scheme.secondaryContainer,
-          shape: SuperCalcDesignTokens.of(context).surfaceShape(),
-        ),
+      child: AppCard(
+        color: hasError ? scheme.errorContainer : scheme.secondaryContainer,
+        padding: const EdgeInsets.all(16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -222,7 +219,7 @@ class ResultCard extends StatelessWidget {
               ),
             ),
             if (copy != null)
-              IconButton(
+              p.IconButton(
                 tooltip: nextEraText(context, 'Copy', '复制'),
                 onPressed: copy,
                 icon: Icon(Icons.copy_rounded, color: foreground, size: 20),
@@ -293,7 +290,7 @@ class ChartFullscreenPage extends StatelessWidget {
       backgroundColor: scheme.surface,
       appBar: AppBar(
         title: Text(title),
-        leading: IconButton(
+        leading: p.IconButton(
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
           onPressed: () => Navigator.of(context).maybePop(),
           icon: const Icon(Icons.close_rounded),
@@ -330,15 +327,6 @@ class ExpandableChart extends StatelessWidget {
   final double height;
   final String? semanticsLabel;
 
-  void _openFullScreen(BuildContext context) {
-    Navigator.of(context, rootNavigator: true).push(
-      ExpressivePageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => ChartFullscreenPage(painter: painter, title: title),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -350,35 +338,49 @@ class ExpandableChart extends StatelessWidget {
     if (semanticsLabel != null) {
       chart = Semantics(label: semanticsLabel, child: chart);
     }
-    return SizedBox(
-      height: height,
-      child: Stack(
-        children: <Widget>[
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: ClipPath(
-                clipper: ShapeBorderClipper(shape: tokens.surfaceShape()),
-                child: chart,
-              ),
-            ),
-          ),
-          Positioned(
-            top: 6,
-            right: 6,
-            child: AppTooltip(
-              message: nextEraText(context, 'Full screen', '全屏'),
-              child: Material(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.86),
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: IconButton(
-                  onPressed: () => _openFullScreen(context),
-                  icon: const Icon(Icons.fullscreen),
+    return FlightAnchor(
+      identity: title,
+      builder: (source) => PressableScale(
+        pressedScale: .97,
+        semanticLabel: nextEraText(context, 'Full screen: $title', '全屏：$title'),
+        onTap: () => openWorkbench(
+          source,
+          '/chart/fullscreen',
+          fullscreen: (_) =>
+              ChartFullscreenPage(painter: painter, title: title),
+        ),
+        child: SizedBox(
+          height: height,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: ClipPath(
+                    clipper: ShapeBorderClipper(shape: tokens.surfaceShape()),
+                    child: chart,
+                  ),
                 ),
               ),
-            ),
+              Positioned(
+                top: 6,
+                right: 6,
+                child: AppTooltip(
+                  message: nextEraText(context, 'Full screen', '全屏'),
+                  child: p.Surface(
+                    color: scheme.surfaceContainerHighest.withValues(
+                      alpha: .90,
+                    ),
+                    shape: const CircleBorder(),
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(Icons.fullscreen),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../app/theme/design_tokens.dart';
 import '../../core/plot/interactive_plot_view.dart';
@@ -62,24 +63,24 @@ class _PlotFullscreenPageState extends ConsumerState<PlotFullscreenPage> {
               _showDetails ? 'Hide details' : 'Show details',
               _showDetails ? '隐藏信息' : '显示信息',
             ),
-            child: IconButton(
+            child: p.IconButton(
               onPressed: () => setState(() => _showDetails = !_showDetails),
               icon: Icon(
                 _showDetails ? Icons.info_outline_rounded : Icons.info_rounded,
               ),
             ),
           ),
-          IconButton(
+          p.IconButton(
             tooltip: nextEraText(context, 'Zoom out', '缩小'),
             onPressed: () => _viewKey.currentState?.zoomBy(1 / 1.25),
             icon: const Icon(Icons.remove_rounded),
           ),
-          IconButton(
+          p.IconButton(
             tooltip: nextEraText(context, 'Zoom in', '放大'),
             onPressed: () => _viewKey.currentState?.zoomBy(1.25),
             icon: const Icon(Icons.add_rounded),
           ),
-          IconButton(
+          p.IconButton(
             tooltip: nextEraText(context, 'Reset view', '重置视图'),
             onPressed: () => _viewKey.currentState?.resetView(),
             icon: const Icon(Icons.center_focus_strong_rounded),

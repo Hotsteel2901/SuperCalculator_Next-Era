@@ -21,6 +21,7 @@ flutter create \
 # `flutter create` owns the runners, so the custom Android launch artwork (the
 # Android 12+ animated splash and the legacy launch background) is re-applied
 # afterwards instead of being committed inside the generated folder.
+python3 "${ROOT_DIR}/tool/prepare_flutter_android.py"
 python3 "${ROOT_DIR}/tool/apply_launch_art.py"
 
 printf '\nPlatform folders generated. Review the diff before committing.\n'

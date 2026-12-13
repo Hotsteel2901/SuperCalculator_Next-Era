@@ -1,9 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../core/backend/providers.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class CalculusPage extends ConsumerStatefulWidget {
@@ -56,7 +58,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _expression,
                   decoration: InputDecoration(
                     labelText: nextEraText(context, 'f(x)', 'f(x)'),
@@ -65,7 +67,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                WorkbenchField(
                   controller: _secondExpression,
                   decoration: InputDecoration(
                     labelText: nextEraText(
@@ -80,7 +82,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                 const SizedBox(height: 12),
                 FormRow(
                   children: <Widget>[
-                    TextField(
+                    WorkbenchField(
                       controller: _x,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Point x', '点 x'),
@@ -89,7 +91,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                         decimal: true,
                       ),
                     ),
-                    TextField(
+                    WorkbenchField(
                       controller: _a,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Interval a', '区间 a'),
@@ -98,7 +100,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                         decimal: true,
                       ),
                     ),
-                    TextField(
+                    WorkbenchField(
                       controller: _b,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Interval b', '区间 b'),
@@ -107,7 +109,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                         decimal: true,
                       ),
                     ),
-                    TextField(
+                    WorkbenchField(
                       controller: _order,
                       decoration: InputDecoration(
                         labelText: nextEraText(
@@ -124,72 +126,72 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                   spacing: 12,
                   runSpacing: 12,
                   children: <Widget>[
-                    FilledButton.icon(
+                    p.FilledButton.icon(
                       onPressed: _busy ? null : () => _run('derivative'),
                       icon: const Icon(Icons.trending_up),
                       label: Text(nextEraText(context, 'Derivative', '一阶导数')),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('second'),
                       icon: const Icon(Icons.show_chart),
                       label: Text(
                         nextEraText(context, 'Second derivative', '二阶导数'),
                       ),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('integral'),
                       icon: const Icon(Icons.area_chart),
                       label: Text(
                         nextEraText(context, 'Adaptive integral', '自适应积分'),
                       ),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('limit'),
                       icon: const Icon(Icons.call_missed_outlined),
                       label: Text(nextEraText(context, 'Limit', '极限')),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('minimum'),
                       icon: const Icon(Icons.vertical_align_bottom),
                       label: Text(nextEraText(context, 'Minimum x', '最小值 x')),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('maximum'),
                       icon: const Icon(Icons.vertical_align_top),
                       label: Text(nextEraText(context, 'Maximum x', '最大值 x')),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('area'),
                       icon: const Icon(Icons.compare_arrows),
                       label: Text(
                         nextEraText(context, 'Area between', '曲线间面积'),
                       ),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('taylor'),
                       icon: const Icon(Icons.functions),
                       label: Text(
                         nextEraText(context, 'Taylor series', 'Taylor 展开'),
                       ),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('arc'),
                       icon: const Icon(Icons.timeline),
                       label: Text(nextEraText(context, 'Arc length', '弧长')),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('disk'),
                       icon: const Icon(Icons.circle_outlined),
                       label: Text(nextEraText(context, 'Disk volume', '圆盘体积')),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('washer'),
                       icon: const Icon(Icons.donut_large),
                       label: Text(
                         nextEraText(context, 'Washer volume', '垫圈体积'),
                       ),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('shell'),
                       icon: const Icon(Icons.rotate_90_degrees_ccw),
                       label: Text(nextEraText(context, 'Shell volume', '壳体积')),
@@ -208,7 +210,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
           ),
           if (_busy) ...<Widget>[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(),
+            const p.LinearProgressIndicator(),
           ],
         ],
       ),

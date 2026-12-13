@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app.dart';
+import 'app/theme/prism_host.dart';
 import 'core/settings/app_settings.dart';
 
 const _settingsStorageKey = 'supercalculator.next_era.settings.v1';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerWorkbenchLicenses();
 
   // The persisted settings are read before the first frame so the app can open
   // directly on the user's start page and paint with the right palette instead

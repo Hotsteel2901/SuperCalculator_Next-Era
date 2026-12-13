@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/settings/app_settings.dart';
 import 'design_tokens.dart';
 import 'monet.dart';
+import 'prism_host.dart' show workbenchFontFallback;
 import 'squircle_border.dart';
 
 /// Seed color used when Material You dynamic color (Monet) is unavailable or
@@ -64,6 +65,7 @@ ThemeData buildAppTheme(
 
   return ThemeData(
     useMaterial3: true,
+    fontFamilyFallback: workbenchFontFallback,
     brightness: brightness,
     colorScheme: scheme,
     extensions: <ThemeExtension<dynamic>>[tokens],

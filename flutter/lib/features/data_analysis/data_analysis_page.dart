@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../core/backend/providers.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/plot/plot_point.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class DataAnalysisPage extends ConsumerStatefulWidget {
@@ -55,7 +57,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _data,
                   minLines: 5,
                   maxLines: 12,
@@ -72,8 +74,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                 const SizedBox(height: 12),
                 FormRow(
                   children: <Widget>[
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
+                    WorkbenchChoice<String>(
                       initialValue: _model,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Fit model', '拟合模型'),
@@ -87,7 +88,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                                 'logarithmic',
                               ]
                               .map(
-                                (value) => DropdownMenuItem(
+                                (value) => WorkbenchOption(
                                   value: value,
                                   child: Text(value),
                                 ),
@@ -96,14 +97,14 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                       onChanged: (value) =>
                           setState(() => _model = value ?? 'linear'),
                     ),
-                    TextField(
+                    WorkbenchField(
                       controller: _degree,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Degree', '次数'),
                       ),
                       keyboardType: TextInputType.number,
                     ),
-                    FilledButton.icon(
+                    p.FilledButton.icon(
                       onPressed: _busy ? null : _fitLine,
                       icon: const Icon(Icons.auto_graph),
                       label: Text(nextEraText(context, 'Fit', '拟合')),
@@ -113,8 +114,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                 const SizedBox(height: 12),
                 FormRow(
                   children: <Widget>[
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
+                    WorkbenchChoice<String>(
                       initialValue: _interpolationMethod,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Interpolation', '插值'),
@@ -129,7 +129,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                                 'hermite',
                               ]
                               .map(
-                                (value) => DropdownMenuItem(
+                                (value) => WorkbenchOption(
                                   value: value,
                                   child: Text(value),
                                 ),
@@ -139,7 +139,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                         () => _interpolationMethod = value ?? 'linear',
                       ),
                     ),
-                    TextField(
+                    WorkbenchField(
                       controller: _interpolationX,
                       decoration: InputDecoration(
                         labelText: nextEraText(
@@ -152,7 +152,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                         decimal: true,
                       ),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : _interpolate,
                       icon: const Icon(Icons.linear_scale),
                       label: Text(nextEraText(context, 'Interpolate', '插值计算')),
@@ -177,7 +177,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
             const SizedBox(height: 12),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton.icon(
+              child: p.OutlinedButton.icon(
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: _csvExport!));
                   if (context.mounted) {
@@ -199,7 +199,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
           ],
           if (_busy) ...<Widget>[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(),
+            const p.LinearProgressIndicator(),
           ],
           if (_points.isNotEmpty) ...<Widget>[
             const SizedBox(height: 16),

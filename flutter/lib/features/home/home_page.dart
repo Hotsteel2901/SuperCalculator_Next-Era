@@ -1,19 +1,21 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../app/theme/design_tokens.dart';
-import '../../app/theme/monet.dart';
 import '../../core/compute/expression_intelligence.dart';
 import '../../core/history/history_repository.dart';
-import '../plotting/calculator_controller.dart';
-import '../plotting/quick_input_panel.dart';
 import '../../core/settings/app_settings.dart';
-import '../../core/settings/settings_labels.dart';
 import '../../core/ui/expressive/expressive_widgets.dart';
 import '../../core/ui/expressive/motion.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/flight.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../plotting/calculator_controller.dart';
+import '../plotting/quick_input_panel.dart';
 
 /// Dashboard that surfaces the most useful entry points, the current theme
 /// source and the latest calculation instead of a static feature list.
@@ -26,474 +28,303 @@ class HomePage extends ConsumerWidget {
     final tokens = SuperCalcDesignTokens.of(context);
     final scheme = Theme.of(context).colorScheme;
     final history = ref.watch(calculationHistoryProvider);
-    final settings = ref.watch(
-      appSettingsProvider.select(
-        (AppSettings value) =>
-            (value.intensity, value.monetEnabled, value.motionSpeed),
-      ),
-    );
-
     return CustomScrollView(
-      slivers: <Widget>[
-        SliverAppBar.large(
-          title: Text(l10n.appTitle),
-          actions: <Widget>[
-            AppTooltip(
-              message: l10n.about,
-              child: IconButton(
-                onPressed: () => context.go('/settings/about'),
-                icon: const Icon(Icons.info_outline_rounded),
-              ),
+      key: const PageStorageKey('dashboard'),
+      slivers: [
+        SliverAppBar(
+          pinned: true,
+          toolbarHeight: 66,
+          titleSpacing: 18,
+          title: Text(
+            MediaQuery.sizeOf(context).width < 370 ||
+                    MediaQuery.textScalerOf(context).scale(1) > 1.2
+                ? nextEraText(context, 'SuperCalculator', '超级计算器')
+                : l10n.appTitle,
+            style: Theme.of(context).textTheme.titleLarge,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          actions: [
+            p.IconButton(
+              key: const ValueKey('home-about'),
+              tooltip: l10n.about,
+              onPressed: () => openWorkbench(context, '/settings/about'),
+              icon: const Icon(Icons.info_outline_rounded),
             ),
-            AppTooltip(
-              message: l10n.settings,
-              child: IconButton(
-                onPressed: () => context.go('/settings'),
-                icon: const Icon(Icons.tune_rounded),
-              ),
+            p.IconButton(
+              key: const ValueKey('home-settings'),
+              tooltip: l10n.settings,
+              onPressed: () => openWorkbench(context, '/settings'),
+              icon: const Icon(Icons.tune_rounded),
             ),
             const SizedBox(width: 6),
           ],
         ),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            MediaQuery.sizeOf(context).width < 600 ? 14 : 24,
-            0,
-            MediaQuery.sizeOf(context).width < 600 ? 14 : 24,
-            tokens.pagePadding + 28,
+          padding: EdgeInsets.symmetric(
+            horizontal: MediaQuery.sizeOf(context).width < 600 ? 14 : 24,
           ),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate(<Widget>[
-              const StaggeredEntry(index: 0, child: _HeroCard()),
-              const SizedBox(height: 14),
-              const StaggeredEntry(index: 1, child: _QuickCalcCard()),
-              const SizedBox(height: 14),
-              StaggeredEntry(
-                index: 1,
-                child: _StatusStrip(historyCount: history.length),
-              ),
-              if (history.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 14),
-                StaggeredEntry(
-                  index: 2,
-                  child: _ContinueCard(entry: history.first),
-                ),
-              ],
-              const SizedBox(height: 22),
-              SectionHeader(
-                title: nextEraText(context, 'Workbenches', '功能工作台'),
-                subtitle: nextEraText(
-                  context,
-                  'Everything runs locally and offline',
-                  '全部本地离线运行',
-                ),
-                icon: Icons.widgets_rounded,
-                trailing: StatusPill(
-                  label: intensityLabel(context, settings.$1),
-                  compact: true,
-                  color: scheme.tertiary,
-                ),
-              ),
-              _FeatureGrid(tokens: tokens),
-              const SizedBox(height: 18),
-              AppCard(
-                padding: const EdgeInsets.all(16),
-                gradient: <Color>[
-                  scheme.surfaceContainerHigh,
-                  scheme.surfaceContainerLow,
-                ],
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.tips_and_updates_outlined,
-                      color: scheme.tertiary,
+          sliver: SliverToBoxAdapter(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1260),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 10),
+                    FlightAnchor(
+                      identity: 'quick-calc',
+                      builder: (_) => const _QuickCalcCard(),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
+                    const SizedBox(height: 12),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final single = constraints.maxWidth < 480;
+                        final mainWidth = single
+                            ? constraints.maxWidth
+                            : (constraints.maxWidth - 12) * .60;
+                        return Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            SizedBox(
+                              width: mainWidth,
+                              child: _PlotLink(label: l10n.openPlotter),
+                            ),
+                            SizedBox(
+                              width: single
+                                  ? constraints.maxWidth
+                                  : constraints.maxWidth - mainWidth - 12,
+                              child: ModuleLink(
+                                key: const ValueKey('history-card'),
+                                path: '/history',
+                                child: AppCard(
+                                  padding: const EdgeInsets.all(16),
+                                  color: scheme.secondaryContainer,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.history_rounded,
+                                        color: scheme.onSecondaryContainer,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              nextEraText(
+                                                context,
+                                                'History',
+                                                '历史记录',
+                                              ),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.copyWith(
+                                                    color: scheme
+                                                        .onSecondaryContainer,
+                                                  ),
+                                            ),
+                                            Text(
+                                              history.isEmpty
+                                                  ? nextEraText(
+                                                      context,
+                                                      'Recent calculations',
+                                                      '最近计算',
+                                                    )
+                                                  : '${history.length} · ${history.first.result}',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                    color: scheme
+                                                        .onSecondaryContainer,
+                                                  ),
+                                              overflow: TextOverflow.ellipsis,
+                                              maxLines: 1,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 18,
+                                        color: scheme.onSecondaryContainer,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                    SectionHeader(
+                      title: nextEraText(context, 'Workbenches', '功能工作台'),
+                      icon: Icons.widgets_rounded,
+                      trailing: p.TextButton.icon(
+                        onPressed: () => openWorkbench(context, '/sections'),
+                        icon: const Icon(Icons.search_rounded),
+                        label: Text(nextEraText(context, 'Find', '查找')),
+                      ),
+                    ),
+                    _FeatureGrid(tokens: tokens),
+                    // A plot can record the first history item while the
+                    // dashboard is covered. Never insert it above a live
+                    // module anchor or shift the user's scroll position.
+                    if (history.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      _ContinueCard(entry: history.first),
+                    ],
+                    const SizedBox(height: 20),
+                    Text(
+                      nextEraText(
+                        context,
+                        'Ctrl+I / ⌘I · Quick input in Plotting',
+                        'Ctrl+I / ⌘I · 在绘图工作台呼出快捷输入',
+                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 28),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The graph motif is decorative. The live plotting workbench remains the
+/// calculator's only sampling surface; the shortcut never inserts demo data.
+class _PlotLink extends StatelessWidget {
+  const _PlotLink({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return ModuleLink(
+      key: const ValueKey('plot-card'),
+      path: '/plotting',
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        color: c.primary,
+        child: CustomPaint(
+          painter: _Wave(c.onPrimary),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            child: Row(
+              children: [
+                Icon(Icons.show_chart_rounded, color: c.onPrimary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(color: c.onPrimary),
+                      ),
+                      Text(
                         nextEraText(
                           context,
-                          'Tip: open the quick input panel with Ctrl+I (⌘I on macOS) while the expression field is focused.',
-                          '小技巧：编辑表达式时按 Ctrl+I（macOS 为 ⌘I）可呼出快捷输入面板。',
+                          '2D · 3D · Polar',
+                          '平面 · 三维 · 极坐标',
                         ),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          height: 1.45,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: c.onPrimary),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                '${l10n.migrationStatus} · AGPL-3.0-or-later',
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ]),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _HeroCard extends StatelessWidget {
-  const _HeroCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final tokens = SuperCalcDesignTokens.of(context);
-    return AppCard(
-      padding: const EdgeInsets.all(0),
-      gradient: <Color>[
-        scheme.primaryContainer,
-        Color.lerp(scheme.primaryContainer, scheme.tertiaryContainer, 0.65)!,
-        scheme.tertiaryContainer.withValues(alpha: 0.85),
-      ],
-      child: Stack(
-        children: <Widget>[
-          Positioned(
-            right: -40,
-            top: -50,
-            child: AmbientGlow(
-              color: scheme.primary.withValues(alpha: 0.55),
-              size: 260,
-              intensity: 0.35,
-            ),
-          ),
-          Positioned(
-            right: 18,
-            bottom: 12,
-            child: Opacity(
-              opacity: 0.16,
-              child: Icon(
-                Icons.functions_rounded,
-                size: 110,
-                color: scheme.onPrimaryContainer,
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.all(
-              MediaQuery.sizeOf(context).width < 600 ? 18 : 26,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                StatusPill(
-                  label: nextEraText(
-                    context,
-                    'Material 3 Expressive',
-                    '材质 3 表现力',
-                  ),
-                  icon: Icons.auto_awesome_rounded,
-                  color: scheme.onPrimaryContainer,
-                  compact: true,
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  l10n.welcomeTitle,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: scheme.onPrimaryContainer,
-                    fontWeight: FontWeight.w800,
-                    height: 1.12,
+                    ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 620),
-                  child: Text(
-                    l10n.welcomeBody,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: scheme.onPrimaryContainer.withValues(alpha: 0.86),
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: <Widget>[
-                    FilledButton.icon(
-                      onPressed: () => context.go('/plotting'),
-                      icon: const Icon(Icons.show_chart_rounded),
-                      label: Text(l10n.openPlotter),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => context.go('/history'),
-                      icon: const Icon(Icons.history_rounded),
-                      label: Text(nextEraText(context, 'History', '历史')),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    _HeroFact(
-                      icon: Icons.memory_rounded,
-                      label: nextEraText(context, 'C FFI engine', 'C FFI 引擎'),
-                      color: scheme.onPrimaryContainer,
-                    ),
-                    _HeroFact(
-                      icon: Icons.public_rounded,
-                      label: nextEraText(
-                        context,
-                        'Win · Lin · macOS · Android · Web',
-                        'Win · Lin · macOS · Android · Web',
-                      ),
-                      color: scheme.onPrimaryContainer,
-                    ),
-                    _HeroFact(
-                      icon: Icons.offline_bolt_rounded,
-                      label: nextEraText(context, 'Offline first', '离线优先'),
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ],
-                ),
+                Icon(Icons.arrow_outward_rounded, size: 20, color: c.onPrimary),
               ],
             ),
           ),
-          Positioned(
-            right: 10,
-            top: 10,
-            child: StatusPill(
-              label: '×${tokens.motionScale.toStringAsFixed(2)}',
-              compact: true,
-              color: scheme.onPrimaryContainer,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeroFact extends StatelessWidget {
-  const _HeroFact({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Icon(icon, size: 14, color: color.withValues(alpha: 0.8)),
-        const SizedBox(width: 5),
-        // The facts sit in a `Wrap`; a long platform list must ellipsize rather
-        // than overflow the hero card on a 360dp phone.
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: color.withValues(alpha: 0.8)),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatusStrip extends ConsumerWidget {
-  const _StatusStrip({required this.historyCount});
-
-  final int historyCount;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final seeds = ref.watch(monetSeedsProvider);
-    final settings = ref.watch(appSettingsProvider);
-    final source = seeds.asData?.value.source;
-    final sourceLabel = switch (source) {
-      MonetSource.wallpaper => nextEraText(
-        context,
-        'Wallpaper palette',
-        '壁纸取色',
-      ),
-      MonetSource.accent => nextEraText(context, 'System accent', '系统强调色'),
-      MonetSource.seed => nextEraText(context, 'Seed palette', '种子配色'),
-      null => nextEraText(context, 'Reading colors', '读取配色'),
-    };
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 520;
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: <Widget>[
-            _StatTile(
-              icon: Icons.palette_outlined,
-              label: settings.monetEnabled
-                  ? sourceLabel
-                  : nextEraText(context, 'Seed palette', '种子配色'),
-              value: monetStyleLabel(context, settings.monetStyle),
-              color: scheme.primary,
-              width: narrow ? (constraints.maxWidth - 10) / 2 : 200,
-            ),
-            _StatTile(
-              icon: Icons.history_rounded,
-              label: nextEraText(context, 'History', '历史'),
-              value: '$historyCount',
-              color: scheme.tertiary,
-              width: narrow ? (constraints.maxWidth - 10) / 2 : 160,
-            ),
-            _StatTile(
-              icon: Icons.speed_rounded,
-              label: nextEraText(context, 'Sampling', '采样'),
-              value: plotResolutionLabel(context, settings.plotResolution),
-              color: scheme.secondary,
-              width: narrow ? (constraints.maxWidth - 10) / 2 : 180,
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.width,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: width,
-      child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        color: scheme.surfaceContainer,
-        child: Row(
-          children: <Widget>[
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: ShapeDecoration(
-                color: color.withValues(alpha: 0.12),
-                shape: const CircleBorder(),
-              ),
-              child: Icon(icon, size: 17, color: color),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall
-                        ?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 }
 
-class _ContinueCard extends StatelessWidget {
+class _Wave extends CustomPainter {
+  const _Wave(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = color.withValues(alpha: .17);
+    for (var i = 0; i < 5; i++) {
+      final path = Path();
+      for (var j = 0; j <= 100; j++) {
+        final t = j / 100;
+        final x = size.width * (.36 + .64 * t);
+        final y =
+            size.height * (.68 + .55 * math.sin(t * 6 + i * .15) + .045 * i);
+        if (j == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(path, ink);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Wave oldDelegate) => color != oldDelegate.color;
+}
+
+class _ContinueCard extends ConsumerWidget {
   const _ContinueCard({required this.entry});
-
   final HistoryEntry entry;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tokens = SuperCalcDesignTokens.of(context);
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      color: scheme.secondaryContainer,
-      onTap: () => context.go('/plotting'),
-      child: Row(
-        children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: ShapeDecoration(
-              color: scheme.onSecondaryContainer.withValues(alpha: 0.1),
-              shape: tokens.keyShape(),
-            ),
-            child: Icon(
-              Icons.play_circle_outline_rounded,
-              color: scheme.onSecondaryContainer,
-            ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = Theme.of(context).colorScheme;
+    final separator = entry.expression.indexOf(': ');
+    final value = separator < 0
+        ? entry.expression
+        : entry.expression.substring(separator + 2);
+    return ModuleLink(
+      identity: entry,
+      key: const ValueKey('recent-expression'),
+      path: '/plotting',
+      beforeOpen: () {
+        final controller = ref.read(calculatorControllerProvider.notifier);
+        controller.setMode('function');
+        controller.setExpression(value);
+      },
+      child: AppCard(
+        padding: const EdgeInsets.all(14),
+        child: p.ListRow(
+          padding: EdgeInsets.zero,
+          minHeight: 48,
+          leading: Icon(
+            Icons.play_circle_outline_rounded,
+            color: colors.primary,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  nextEraText(
-                    context,
-                    'Continue where you left off',
-                    '继续上次的计算',
-                  ),
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: scheme.onSecondaryContainer.withValues(alpha: 0.75),
-                  ),
-                ),
-                Text(
-                  entry.expression,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: scheme.onSecondaryContainer,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-                Text(
-                  entry.result,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSecondaryContainer.withValues(alpha: 0.8),
-                  ),
-                ),
-              ],
-            ),
+          title: Text(nextEraText(context, 'Open last expression', '打开上次的表达式')),
+          subtitle: Text(
+            '${entry.expression} = ${entry.result}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          const Icon(Icons.arrow_forward_rounded),
-        ],
+          trailing: const Icon(Icons.chevron_right_rounded),
+        ),
       ),
     );
   }
@@ -510,7 +341,7 @@ class _FeatureGrid extends StatelessWidget {
     final features = <_FeatureCardData>[
       _FeatureCardData(
         l10n.plotting,
-        nextEraText(context, 'Functions, polar, implicit, 3D', '函数、极坐标、隐式、三维'),
+        nextEraText(context, 'Functions, polar, implicit, 3D', '函数、极坐标、3D'),
         Icons.show_chart_rounded,
         '/plotting',
         Theme.of(context).colorScheme.primary,
@@ -531,7 +362,7 @@ class _FeatureGrid extends StatelessWidget {
       ),
       _FeatureCardData(
         l10n.ode,
-        nextEraText(context, 'Euler, Heun, RK4, RKF45', '欧拉、Heun、RK4、RKF45'),
+        nextEraText(context, 'Euler, Heun, RK4, RKF45', '欧拉、Heun、RK4'),
         Icons.device_hub_rounded,
         '/ode',
         Theme.of(context).colorScheme.error,
@@ -582,75 +413,91 @@ class _FeatureGrid extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final columns = constraints.maxWidth >= 1100
-            ? 3
-            : constraints.maxWidth >= 680
-            ? 2
-            : 1;
-        final width =
-            (constraints.maxWidth - (columns - 1) * tokens.cardGap) / columns;
-        return Wrap(
-          spacing: tokens.cardGap,
-          runSpacing: tokens.cardGap,
-          children: features
-              .asMap()
-              .entries
-              .map((entry) {
-                final index = entry.key;
-                final item = entry.value;
-                return SizedBox(
-                  width: width,
-                  child: StaggeredEntry(
-                    index: index,
-                    child: AppCard(
-                      padding: const EdgeInsets.all(16),
-                      onTap: () => context.go(item.path),
-                      child: Row(
-                        children: <Widget>[
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: ShapeDecoration(
-                              color: item.color.withValues(alpha: 0.12),
-                              shape: tokens.keyShape(),
-                            ),
-                            child: Icon(item.icon, color: item.color, size: 22),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  item.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  item.description,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                      ),
-                                ),
-                              ],
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        final columns = (constraints.maxWidth / (158 * textScale.clamp(1, 1.8)))
+            .floor()
+            .clamp(1, 5);
+        final gap = math.min(tokens.cardGap, 12.0);
+        Widget tile(int i) {
+          final item = features[i];
+          return Padding(
+            key: ValueKey(item.path),
+            padding: EdgeInsetsDirectional.only(
+              start: i % columns == 0 ? 0 : gap / 2,
+              end: i % columns == columns - 1 ? 0 : gap / 2,
+              bottom: gap,
+            ),
+            child: StaggeredEntry(
+              index: i,
+              step: const Duration(milliseconds: 18),
+              child: ModuleLink(
+                key: ValueKey('module:${item.path}'),
+                path: item.path,
+                child: AppCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          p.Surface(
+                            color: item.color.withValues(alpha: .12),
+                            shape: p.AppShape.all(13),
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Icon(
+                                item.icon,
+                                color: item.color,
+                                size: 22,
+                              ),
                             ),
                           ),
-                          const Icon(Icons.chevron_right_rounded, size: 20),
+                          const Spacer(),
+                          Icon(
+                            Icons.north_east_rounded,
+                            size: 16,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                      Text(
+                        item.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                );
-              })
-              .toList(growable: false),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Table(
+          defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
+          children: [
+            for (var start = 0; start < features.length; start += columns)
+              TableRow(
+                children: [
+                  for (var i = start; i < start + columns; i++)
+                    i < features.length ? tile(i) : const SizedBox.shrink(),
+                ],
+              ),
+          ],
         );
       },
     );
@@ -699,7 +546,7 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
     final calc = ref.read(calculatorControllerProvider.notifier);
     calc.setMode('function');
     calc.setExpression(expr);
-    context.go('/plotting');
+    openWorkbench(context, '/plotting');
   }
 
   @override
@@ -708,12 +555,13 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
     return FeatureCard(
-      title: nextEraText(context, 'Quick smart calculator', '智能速算（高精度 · 自动纠错）'),
+      title: nextEraText(context, 'Quick calculation', '智能速算'),
       icon: Icons.bolt_rounded,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          TextField(
+          WorkbenchField(
+            key: const ValueKey('quick-expression'),
             controller: _controller,
             keyboardType: TextInputType.text,
             textInputAction: TextInputAction.done,
@@ -723,15 +571,11 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
             smartQuotesType: SmartQuotesType.disabled,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 16),
             decoration: InputDecoration(
-              hintText: nextEraText(
-                context,
-                'Try 0.1 + 0.2, 2sin(pi/6), sqrt(2)^2 or (3+5)*2',
-                '输入算式即刻求解（如 0.1+0.2、2sin(π/6)、5!、ncr(10,3)）',
-              ),
+              hintText: nextEraText(context, 'Try 0.1 + 0.2', '试试 0.1 + 0.2'),
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  IconButton(
+                  p.IconButton(
                     tooltip: nextEraText(context, 'Quick input', '快捷输入面板'),
                     onPressed: () => QuickInputPanel.show(
                       context: context,
@@ -742,7 +586,7 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
                     ),
                     icon: const Icon(Icons.dialpad_rounded),
                   ),
-                  IconButton(
+                  p.IconButton(
                     tooltip: nextEraText(context, 'Plot expression', '发送到绘图'),
                     onPressed: _sendToPlot,
                     icon: const Icon(Icons.show_chart_rounded),
@@ -768,7 +612,9 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
                     : ExpressionIntelligence.recognizeExactForm(numVal);
                 resultLine = sym == null
                     ? '= $exactDecimal'
-                    : '= $exactDecimal  (分数: $sym)';
+                    : isZh
+                    ? '= $exactDecimal  (分数: $sym)'
+                    : '= $exactDecimal  (fraction: $sym)';
               } else if (analysis.isValid && analysis.previewValue != null) {
                 final formatted = formatNumber(
                   analysis.previewValue!,
@@ -811,7 +657,7 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
                         runSpacing: 6,
                         children: <Widget>[
                           for (final fix in analysis.suggestions.take(3))
-                            ActionChip(
+                            WorkbenchChip(
                               avatar: Icon(
                                 Icons.auto_fix_high_rounded,
                                 size: 15,

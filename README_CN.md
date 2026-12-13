@@ -11,8 +11,12 @@ SuperCalculator 正在迁移为一个统一的、空安全的 Flutter 应用，�
 
 ## Flutter 工作台已交付内容
 
-- Material 3 Expressive 兼容的主题 token、明暗主题、减少动态效果处理、响应式
-  NavigationRail/NavigationBar 布局，以及英文/简体中文本地化。
+- [Prism 工作台](docs/prism-workbench.md)：使用 FlClash 锁定的真实 `prism_ui`
+  0.1.3，窄屏使用底部导航，宽屏使用侧栏。功能卡与真实页面双向转场，支持 Android
+  预测性返回、减弱动态、亮暗主题、中英界面和 Web 本地中文字形回退。沿用原有
+  Material 3 Expressive 设计参数，不改计算后端。
+- Android 请使用 **Flutter Platform Builds** 或 `tool/bootstrap_flutter_platforms.sh`。
+  单独的旧版 Android APK 工作流打包的是回退版，不含新 Flutter 界面。
 - 全端设置页面：系统/浅色/深色主题选择、Material You 动态取色（Monet）开关
   （不支持时会说明）、可选 Expressive 强度（基础/出色/变革），以及包含作者、
   GitHub 与 Codeberg 仓库地址和 AGPL-3.0-or-later 许可的关于页面。

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../../app/theme/design_tokens.dart';
 import '../../../core/settings/app_settings.dart';
@@ -7,16 +8,10 @@ import 'motion.dart';
 
 /// Wraps [child] in a tooltip unless the user disabled tooltips.
 class AppTooltip extends ConsumerWidget {
-  const AppTooltip({
-    required this.message,
-    required this.child,
-    this.verticalOffset = 24,
-    super.key,
-  });
+  const AppTooltip({required this.message, required this.child, super.key});
 
   final String message;
   final Widget child;
-  final double verticalOffset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,11 +27,7 @@ class AppTooltip extends ConsumerWidget {
       // widget tests) keep the default tooltip behaviour.
     }
     if (!enabled || message.isEmpty) return child;
-    return Tooltip(
-      message: message,
-      verticalOffset: verticalOffset,
-      child: child,
-    );
+    return p.Tooltip(message: message, child: child);
   }
 }
 
@@ -70,66 +61,47 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tokens = SuperCalcDesignTokens.of(context);
-    final shape = tokens.surfaceShape();
-    final outline = shape is OutlinedBorder
-        ? shape.copyWith(
-            side: BorderSide(
-              color: scheme.outlineVariant.withValues(alpha: 0.45),
-            ),
+    final shape = tokens.cornerStyle == CornerStyle.rounded
+        ? RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(tokens.cornerLarge),
           )
-        : shape;
-    final baseColor = color ?? scheme.surfaceContainerLow;
-    final decorated = AnimatedContainer(
-      duration: tokens.scaled(const Duration(milliseconds: 220)),
-      curve: Curves.easeOutCubic,
-      decoration: ShapeDecoration(
-        shape: shape,
-        color: gradient == null ? baseColor : null,
-        gradient: gradient == null
-            ? null
-            : LinearGradient(
-                colors: gradient!,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-        shadows: <BoxShadow>[
-          BoxShadow(
-            color: scheme.shadow.withValues(alpha: 0.06),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+        : p.AppShape.all(tokens.cornerLarge);
+    final decorated = p.Card(
+      inert: true,
+      shape: shape,
+      fill: color ?? scheme.surfaceContainerLow,
       child: ClipPath(
         clipper: ShapeBorderClipper(shape: shape),
         clipBehavior: clipBehavior,
-        child: Stack(
-          children: <Widget>[
-            if (border)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(shape: outline),
+        child: Container(
+          padding: padding,
+          decoration: ShapeDecoration(
+            shape: border
+                ? shape.copyWith(
+                    side: BorderSide(
+                      width: .7,
+                      color: scheme.outlineVariant.withValues(alpha: .58),
+                    ),
+                  )
+                : shape,
+            gradient: gradient == null
+                ? null
+                : LinearGradient(
+                    colors: gradient!,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                ),
-              ),
-            Padding(
-              padding: padding,
-              // Material ancestors are required by ListTile, Chip and other
-              // ink-aware children; the decoration above still owns the shape
-              // and the colors, so a transparent sheet is enough here.
-              child: Material(type: MaterialType.transparency, child: child),
-            ),
-          ],
+          ),
+          // Keep a host for the framework's selectable text and ink overlays.
+          child: Material(type: MaterialType.transparency, child: child),
         ),
       ),
     );
-
     if (onTap == null && onLongPress == null) return decorated;
     return PressableScale(
       onTap: onTap,
       onLongPress: onLongPress,
-      pressedScale: 0.985,
+      pressedScale: .955,
       child: decorated,
     );
   }
@@ -222,39 +194,37 @@ class StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tone = color ?? scheme.secondary;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 9 : 12,
-        vertical: compact ? 4 : 6,
-      ),
-      decoration: ShapeDecoration(
-        color: tone.withValues(alpha: 0.12),
-        shape: const StadiumBorder(),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (icon != null) ...<Widget>[
-            Icon(icon, size: compact ? 13 : 15, color: tone),
-            const SizedBox(width: 5),
-          ],
-          // Pills live in tight spots (hero corners, plot toolbars); a long
-          // label must shrink instead of overflowing its stadium.
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style:
-                  (compact
-                          ? Theme.of(context).textTheme.labelSmall
-                          : Theme.of(context).textTheme.labelMedium)
-                      ?.copyWith(color: tone, fontWeight: FontWeight.w700),
+    return p.Surface(
+      color: tone.withValues(alpha: .12),
+      shape: const StadiumBorder(),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 9 : 12,
+          vertical: compact ? 4 : 6,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              Icon(icon, size: compact ? 13 : 15, color: tone),
+              const SizedBox(width: 5),
+            ],
+            // Pills live in tight spots (hero corners, plot toolbars); a long
+            // label must shrink instead of overflowing its stadium.
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    (compact
+                            ? Theme.of(context).textTheme.labelSmall
+                            : Theme.of(context).textTheme.labelMedium)
+                        ?.copyWith(color: tone, fontWeight: FontWeight.w700),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -286,65 +256,59 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final tokens = SuperCalcDesignTokens.of(context);
-    final content = Padding(
-      padding: padding,
-      child: Row(
-        children: <Widget>[
-          if (icon != null) ...<Widget>[
-            Icon(
-              icon,
-              size: 22,
-              color: enabled ? scheme.onSurfaceVariant : scheme.outline,
-            ),
-            const SizedBox(width: 14),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: enabled ? scheme.onSurface : scheme.outline,
-                  ),
+    final content = LayoutBuilder(
+      builder: (context, bounds) {
+        final stacked =
+            trailing != null &&
+            (bounds.maxWidth < 395 ||
+                MediaQuery.textScalerOf(context).scale(1) > 1.35);
+        final row = p.ListRow(
+          minHeight: 48,
+          padding: padding.resolve(Directionality.of(context)),
+          leading: icon == null
+              ? null
+              : Icon(
+                  icon,
+                  size: 22,
+                  color: enabled ? scheme.primary : scheme.outline,
                 ),
-                if (subtitle != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      subtitle!,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: enabled
-                            ? scheme.onSurfaceVariant
-                            : scheme.outline,
-                      ),
-                    ),
-                  ),
-              ],
+          horizontalTitleGap: 12,
+          title: Text(
+            title,
+            style: textTheme.bodyLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: enabled ? scheme.onSurface : scheme.outline,
             ),
           ),
-          if (trailing != null) ...<Widget>[
-            const SizedBox(width: 10),
-            trailing!,
+          subtitle: subtitle == null
+              ? null
+              : Text(
+                  subtitle!,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: enabled ? scheme.onSurfaceVariant : scheme.outline,
+                  ),
+                ),
+          trailing: stacked ? null : trailing,
+        );
+        if (!stacked) return row;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row,
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 12, bottom: 6),
+                child: trailing,
+              ),
+            ),
           ],
-        ],
-      ),
+        );
+      },
     );
-
-    return AnimatedContainer(
-      duration: tokens.scaled(const Duration(milliseconds: 200)),
-      curve: Curves.easeOutCubic,
-      margin: const EdgeInsets.only(bottom: 2),
-      decoration: ShapeDecoration(
-        shape: tokens.keyShape(),
-        color: Colors.transparent,
-      ),
-      child: onTap == null
-          ? content
-          : PressableScale(onTap: onTap, pressedScale: 0.99, child: content),
-    );
+    return onTap == null || !enabled
+        ? content
+        : PressableScale(onTap: onTap, pressedScale: .972, child: content);
   }
 }
 
@@ -372,7 +336,11 @@ class SettingsSwitchTile extends StatelessWidget {
       subtitle: subtitle,
       icon: icon,
       onTap: () => onChanged(!value),
-      trailing: Switch.adaptive(value: value, onChanged: onChanged),
+      trailing: p.Switch(
+        value: value,
+        onChanged: onChanged,
+        semanticLabel: title,
+      ),
     );
   }
 }
@@ -397,40 +365,34 @@ class SettingsChoice<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = SuperCalcDesignTokens.of(context);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: values
-          .map((value) {
-            final isSelected = value == selected;
-            return ChoiceChip(
-              selected: isSelected,
-              showCheckmark: false,
-              avatar: iconOf == null
-                  ? null
-                  : Icon(
-                      iconOf!(value),
-                      size: 16,
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.onSecondaryContainer
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              label: AnimatedDefaultTextStyle(
-                duration: tokens.scaled(const Duration(milliseconds: 180)),
-                style:
-                    Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: isSelected
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                    ) ??
-                    const TextStyle(),
-                child: Text(labelOf(value)),
+      children: [
+        for (final value in values)
+          if (iconOf == null)
+            p.Chip(
+              label: labelOf(value),
+              selected: selected == value,
+              onPressed: () => onSelected(value),
+            )
+          else
+            p.Card(
+              isSelected: selected == value,
+              fillsSelection: true,
+              shape: p.AppShape.full,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              onPressed: () => onSelected(value),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(iconOf!(value), size: 16),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(labelOf(value))),
+                ],
               ),
-              onSelected: (_) => onSelected(value),
-            );
-          })
-          .toList(growable: false),
+            ),
+      ],
     );
   }
 }
@@ -497,7 +459,7 @@ class SettingsSlider extends StatelessWidget {
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
-          Slider(
+          p.Slider(
             value: value.clamp(min, max).toDouble(),
             min: min,
             max: max,
@@ -548,14 +510,9 @@ class SoftDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: EdgeInsetsDirectional.only(start: indent, end: endIndent),
-      child: Divider(
-        height: 1,
-        thickness: 1,
-        color: scheme.outlineVariant.withValues(alpha: 0.4),
-      ),
+      child: const p.Divider(height: 1),
     );
   }
 }
@@ -606,5 +563,57 @@ class LabeledField extends StatelessWidget {
         child,
       ],
     );
+  }
+}
+
+/// Rich suggestions and removable markers need more than a plain chip label.
+/// In particular, tapping marker text must never delete the marker.
+class WorkbenchChip extends StatelessWidget {
+  const WorkbenchChip({
+    super.key,
+    required this.label,
+    this.avatar,
+    this.tooltip,
+    this.backgroundColor,
+    this.onPressed,
+    this.onDeleted,
+  });
+
+  final Widget label;
+  final Widget? avatar;
+  final String? tooltip;
+  final Color? backgroundColor;
+  final VoidCallback? onPressed, onDeleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final chip = p.Card(
+      shape: p.AppShape.all(18),
+      fill:
+          backgroundColor ?? Theme.of(context).colorScheme.surfaceContainerHigh,
+      inert: onPressed == null,
+      padding: EdgeInsetsDirectional.only(
+        start: 12,
+        end: onDeleted == null ? 12 : 0,
+      ).resolve(Directionality.of(context)),
+      onPressed: onPressed,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (avatar != null) ...[avatar!, const SizedBox(width: 8)],
+            Flexible(child: label),
+            if (onDeleted != null)
+              p.IconButton(
+                tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                onPressed: onDeleted,
+                icon: const Icon(Icons.close_rounded, size: 18),
+              ),
+          ],
+        ),
+      ),
+    );
+    return tooltip == null ? chip : AppTooltip(message: tooltip!, child: chip);
   }
 }

@@ -1,17 +1,21 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../app/theme/design_tokens.dart';
 import '../../core/compute/expression_intelligence.dart';
 import '../../core/plot/interactive_plot_view.dart';
 import '../../core/presets/preset_catalog.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/ui/back_layers.dart';
 import '../../core/ui/expressive/expressive_widgets.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/flight.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'calculator_controller.dart';
 import 'plot_fullscreen_page.dart';
@@ -179,6 +183,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
   late final TextEditingController _parameterEndController;
   final Map<String, TextEditingController> _parameterControllers =
       <String, TextEditingController>{};
+  final _plotSource = GlobalKey<FlightAnchorState>();
   final GlobalKey<InteractivePlotViewState> _plotViewKey =
       GlobalKey<InteractivePlotViewState>();
   List<String> _curveExpressions = <String>[];
@@ -300,31 +305,18 @@ class _PlotPageState extends ConsumerState<PlotPage> {
     final settings = ref.read(appSettingsProvider);
     final current = ref.read(calculatorControllerProvider);
     if (settings.confirmReset && current.hasCurve) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (BuildContext dialogContext) => AlertDialog(
-          icon: const Icon(Icons.restart_alt_rounded),
-          title: Text(nextEraText(dialogContext, 'Clear the plot?', '清空绘图？')),
-          content: Text(
-            nextEraText(
-              dialogContext,
-              'The current expression, curves and markers will be reset.',
-              '当前的表达式、曲线与标记都会被重置。',
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(nextEraText(dialogContext, 'Keep', '保留')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(nextEraText(dialogContext, 'Reset', '重置')),
-            ),
-          ],
+      final confirmed = await confirmWorkbench(
+        context,
+        title: nextEraText(context, 'Clear the plot?', '清空绘图？'),
+        message: nextEraText(
+          context,
+          'The current expression, curves and markers will be reset.',
+          '当前的表达式、曲线与标记都会被重置。',
         ),
+        accept: nextEraText(context, 'Reset', '重置'),
+        cancel: nextEraText(context, 'Keep', '保留'),
       );
-      if (confirmed != true) return;
+      if (!confirmed || !mounted) return;
     }
     controller.clear();
     for (final parameterController in _parameterControllers.values) {
@@ -350,16 +342,16 @@ class _PlotPageState extends ConsumerState<PlotPage> {
 
   void _openFullscreenPlot() {
     final view = _plotViewKey.currentState;
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => PlotFullscreenPage(
-          initialViewport: view?.viewport,
-          initialZoom: view?.zoom ?? 1,
-          initialPan: view?.pan ?? Offset.zero,
-          initialYaw: view?.yaw ?? -.65,
-          initialPitch: view?.pitch ?? .55,
-        ),
+    openWorkbench(
+      context,
+      '/plotting/fullscreen',
+      anchor: _plotSource.currentState,
+      fullscreen: (_) => PlotFullscreenPage(
+        initialViewport: view?.viewport,
+        initialZoom: view?.zoom ?? 1,
+        initialPan: view?.pan ?? Offset.zero,
+        initialYaw: view?.yaw ?? -.65,
+        initialPitch: view?.pitch ?? .55,
       ),
     );
   }
@@ -542,7 +534,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                   runSpacing: 8,
                   children: <Widget>[
                     for (final entry in _curveExpressions.asMap().entries)
-                      InputChip(
+                      WorkbenchChip(
                         avatar: CircleAvatar(
                           radius: 7,
                           backgroundColor: scheme.primary,
@@ -594,7 +586,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                     onChanged: (_) {},
                     onSubmit: () => _addCurve(controller),
                   ),
-                  trailing: IconButton.filledTonal(
+                  trailing: p.IconButton.filled(
                     tooltip: nextEraText(context, 'Add curve', '添加曲线'),
                     onPressed: () => _addCurve(controller),
                     icon: const Icon(Icons.add_rounded),
@@ -633,7 +625,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                         width: 148,
                         child: LabeledField(
                           label: name,
-                          child: TextField(
+                          child: WorkbenchField(
                             controller: _parameterControllers[name],
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
@@ -660,7 +652,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                   children: <Widget>[
                     LabeledField(
                       label: nextEraText(context, 'Parameter start', '参数起点'),
-                      child: TextField(
+                      child: WorkbenchField(
                         controller: _parameterStartController,
                         onChanged: (_) => _updateParameterRange(controller),
                         keyboardType: const TextInputType.numberWithOptions(
@@ -672,7 +664,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                     ),
                     LabeledField(
                       label: nextEraText(context, 'Parameter end', '参数终点'),
-                      child: TextField(
+                      child: WorkbenchField(
                         controller: _parameterEndController,
                         onChanged: (_) => _updateParameterRange(controller),
                         keyboardType: const TextInputType.numberWithOptions(
@@ -689,7 +681,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                 const SizedBox(height: 14),
                 LabeledField(
                   label: l10n.argumentX,
-                  child: TextField(
+                  child: WorkbenchField(
                     controller: _xController,
                     onChanged: controller.setX,
                     keyboardType: const TextInputType.numberWithOptions(
@@ -704,21 +696,21 @@ class _PlotPageState extends ConsumerState<PlotPage> {
               Row(
                 children: <Widget>[
                   Expanded(
-                    child: FilledButton.icon(
+                    child: p.FilledButton.icon(
                       onPressed: state.isCalculating
                           ? null
                           : controller.evaluate,
                       icon: state.isCalculating
                           ? const SizedBox.square(
                               dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: p.ActivityIndicator(size: 18),
                             )
                           : const Icon(Icons.auto_graph_rounded),
                       label: Text(l10n.evaluate),
                     ),
                   ),
                   const SizedBox(width: 10),
-                  IconButton.outlined(
+                  p.IconButton(
                     tooltip: l10n.clear,
                     onPressed: () => _clearForm(controller),
                     icon: const Icon(Icons.restart_alt_rounded),
@@ -740,11 +732,15 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                   totalCount,
                   state.expression,
                 ),
-                child: SizedBox(
-                  height: plotHeight,
-                  child: PlotSurface(
-                    viewKey: _plotViewKey,
-                    borderRadius: BorderRadius.circular(tokens.cornerMedium),
+                child: FlightAnchor(
+                  key: _plotSource,
+                  identity: (state.mode, state.expression),
+                  builder: (_) => SizedBox(
+                    height: plotHeight,
+                    child: PlotSurface(
+                      viewKey: _plotViewKey,
+                      borderRadius: BorderRadius.circular(tokens.cornerMedium),
+                    ),
                   ),
                 ),
               ),
@@ -778,7 +774,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                     ),
                   AppTooltip(
                     message: nextEraText(context, 'Zoom out', '缩小'),
-                    child: IconButton.filledTonal(
+                    child: p.IconButton.filled(
                       onPressed: () =>
                           _plotViewKey.currentState?.zoomBy(1 / 1.25),
                       icon: const Icon(Icons.remove_rounded),
@@ -786,14 +782,14 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                   ),
                   AppTooltip(
                     message: nextEraText(context, 'Zoom in', '放大'),
-                    child: IconButton.filledTonal(
+                    child: p.IconButton.filled(
                       onPressed: () => _plotViewKey.currentState?.zoomBy(1.25),
                       icon: const Icon(Icons.add_rounded),
                     ),
                   ),
                   AppTooltip(
                     message: nextEraText(context, 'Fit to curve', '适配曲线'),
-                    child: IconButton.filledTonal(
+                    child: p.IconButton.filled(
                       onPressed: () {
                         final fit = state.suggestedViewport;
                         if (fit != null) {
@@ -807,18 +803,19 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                   ),
                   AppTooltip(
                     message: nextEraText(context, 'Reset view', '重置视图'),
-                    child: IconButton.filledTonal(
+                    child: p.IconButton.filled(
                       onPressed: _resetPlotView,
                       icon: const Icon(Icons.center_focus_strong_rounded),
                     ),
                   ),
-                  FilledButton.tonalIcon(
+                  p.FilledButton.icon(
+                    key: const ValueKey('plot-fullscreen'),
                     onPressed: _openFullscreenPlot,
                     icon: const Icon(Icons.fullscreen_rounded),
                     label: Text(nextEraText(context, 'Full screen', '全屏')),
                   ),
                   if (state.mode == 'multi')
-                    TextButton.icon(
+                    p.TextButton.icon(
                       onPressed: state.isCalculating
                           ? null
                           : controller.findIntersections,
@@ -878,10 +875,10 @@ class _PlotPageState extends ConsumerState<PlotPage> {
               runSpacing: 8,
               children: <Widget>[
                 for (final preset in presets)
-                  ChoiceChip(
-                    label: Text(_localizedPresetLabel(context, preset.label)),
+                  p.Chip(
+                    label: _localizedPresetLabel(context, preset.label),
                     selected: _selectedPreset == preset.label,
-                    onSelected: (_) => _applyPreset(preset, controller),
+                    onPressed: () => _applyPreset(preset, controller),
                   ),
               ],
             ),
@@ -896,7 +893,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
               runSpacing: 8,
               children: <Widget>[
                 for (final entry in state.markedPoints.asMap().entries)
-                  Chip(
+                  WorkbenchChip(
                     label: Text(
                       'M${entry.key + 1}: '
                       '(${entry.value.x.toStringAsPrecision(6)}, '
@@ -957,38 +954,56 @@ class _PlotPageState extends ConsumerState<PlotPage> {
       ),
       child: body,
     );
-    final page = showDocked
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(child: frame),
-              Container(
-                width: math.min(430, screen.width * 0.36),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
-                  border: Border(
-                    left: BorderSide(
-                      color: scheme.outlineVariant.withValues(alpha: 0.45),
+    final page = InlineBack(
+      active: showDocked,
+      dismiss: () => setState(() => _dockedQuickInputOpen = false),
+      builder: (context, progress) => Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: frame),
+          if (showDocked)
+            ClipRect(
+              child: Align(
+                widthFactor: 1 - progress * .92,
+                alignment: AlignmentDirectional.centerStart,
+                child: Opacity(
+                  opacity: 1 - progress,
+                  child: p.Surface(
+                    color: scheme.surfaceContainerLow,
+                    child: SizedBox(
+                      width: math.min(430, screen.width * .36),
+                      child: SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                          child: QuickInputPanel(
+                            target: _dockedTarget ?? _expressionController,
+                            onChanged:
+                                _dockedOnChanged ?? controller.setExpression,
+                            onSubmit: _dockedOnSubmit ?? controller.evaluate,
+                            mode: state.mode,
+                            sampleX: parseMathNumber(state.xText) ?? 0,
+                            embedded: true,
+                            onClose: () =>
+                                setState(() => _dockedQuickInputOpen = false),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-                child: QuickInputPanel(
-                  target: _dockedTarget ?? _expressionController,
-                  onChanged: _dockedOnChanged ?? controller.setExpression,
-                  onSubmit: _dockedOnSubmit ?? controller.evaluate,
-                  mode: state.mode,
-                  sampleX: parseMathNumber(state.xText) ?? 0,
-                  embedded: true,
-                  onClose: () => setState(() => _dockedQuickInputOpen = false),
-                ),
               ),
-            ],
-          )
-        : frame;
+            ),
+        ],
+      ),
+    );
 
     if (!settings.keyboardShortcuts) return page;
-    return CallbackShortcuts(bindings: shortcuts, child: page);
+    // The first route can start without a focused editor. Give shortcuts a
+    // focus target without opening a keyboard or stealing focus from an editor.
+    return CallbackShortcuts(
+      bindings: shortcuts,
+      child: Focus(autofocus: true, skipTraversal: true, child: page),
+    );
   }
 }
 
@@ -1018,18 +1033,20 @@ class _ModeStrip extends StatelessWidget {
     };
     final chips = <Widget>[
       for (final value in _plotModes)
-        ChoiceChip(
-          avatar: Icon(
-            _modeIcon(value),
-            size: 18,
-            color: value == mode
-                ? Theme.of(context).colorScheme.onSecondaryContainer
-                : Theme.of(context).colorScheme.onSurfaceVariant,
+        p.Card(
+          isSelected: value == mode,
+          fillsSelection: true,
+          shape: p.AppShape.full,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          onPressed: () => onChanged(value),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(_modeIcon(value), size: 18),
+              const SizedBox(width: 8),
+              Text(labels[value] ?? value),
+            ],
           ),
-          label: Text(labels[value] ?? value),
-          selected: value == mode,
-          showCheckmark: false,
-          onSelected: (_) => onChanged(value),
         ),
     ];
     return LayoutBuilder(
@@ -1078,7 +1095,7 @@ class _ExpressionField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    return WorkbenchField(
       controller: controller,
       onChanged: onChanged,
       onSubmitted: (_) => onSubmitted(),
@@ -1102,7 +1119,7 @@ class _ExpressionField extends StatelessWidget {
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            IconButton(
+            p.IconButton(
               tooltip: nextEraText(context, 'Quick input', '快捷输入'),
               onPressed: onQuickInput,
               icon: const Icon(Icons.dialpad_rounded),
@@ -1249,7 +1266,7 @@ class _InlineDiagnosticsStrip extends StatelessWidget {
                   runSpacing: 6,
                   children: <Widget>[
                     for (final fix in analysis.suggestions.take(3))
-                      ActionChip(
+                      WorkbenchChip(
                         avatar: Icon(
                           fix.fixedExpression.isNotEmpty
                               ? Icons.auto_fix_high_rounded

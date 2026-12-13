@@ -4,15 +4,18 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../app/theme/design_tokens.dart';
 import '../../app/theme/squircle_border.dart';
 import '../../core/compute/expression_intelligence.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/ui/back_layers.dart';
 import '../../core/ui/expressive/expressive_widgets.dart';
 import '../../core/ui/expressive/motion.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 import 'symbol_catalog.dart';
 
 /// Ultra-responsive, always-editable quick input surface for mathematical
@@ -63,27 +66,39 @@ class QuickInputPanel extends ConsumerStatefulWidget {
   }) async {
     final size = MediaQuery.sizeOf(context);
     final resolved = _resolveLayout(layout, size);
-    final panel = QuickInputPanel(
-      target: target,
-      onChanged: onChanged,
-      onSubmit: onSubmit,
-      mode: mode,
-      sampleX: sampleX,
-      onClose: () => Navigator.of(context).maybePop(),
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    var submitted = false;
+    Widget panel(BuildContext host) => p.Surface(
+      color: Theme.of(host).colorScheme.surfaceContainerLow,
+      child: QuickInputPanel(
+        target: target,
+        onChanged: onChanged,
+        onSubmit: () => submitted = true,
+        mode: mode,
+        sampleX: sampleX,
+        // Close the actual overlay, never the shell page underneath a root
+        // dialog. The live editor keeps its controller when dismissed.
+        onClose: () {
+          if (ModalRoute.isCurrentOf(host) == true) Navigator.of(host).pop();
+        },
+      ),
     );
 
     switch (resolved) {
       case QuickPanelLayout.bottomSheet:
         await showModalBottomSheet<void>(
           context: context,
+          useRootNavigator: true,
           isScrollControlled: true,
           useSafeArea: true,
           backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
           showDragHandle: true,
-          sheetAnimationStyle: const AnimationStyle(
-            duration: Duration(milliseconds: 280),
-            reverseDuration: Duration(milliseconds: 200),
-          ),
+          sheetAnimationStyle: reduce
+              ? AnimationStyle.noAnimation
+              : const AnimationStyle(
+                  duration: Duration(milliseconds: 280),
+                  reverseDuration: Duration(milliseconds: 200),
+                ),
           builder: (sheetContext) {
             final insets = MediaQuery.viewInsetsOf(sheetContext).bottom;
             final availableHeight = math.max(
@@ -91,14 +106,16 @@ class QuickInputPanel extends ConsumerStatefulWidget {
               math.min(780.0, size.height * 0.90 - insets * 0.45),
             );
             return AnimatedPadding(
-              duration: const Duration(milliseconds: 160),
+              duration: reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
               curve: Curves.easeOutCubic,
               padding: EdgeInsets.only(bottom: insets),
               child: SizedBox(
                 height: availableHeight,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                  child: panel,
+                  child: panel(sheetContext),
                 ),
               ),
             );
@@ -107,6 +124,7 @@ class QuickInputPanel extends ConsumerStatefulWidget {
       case QuickPanelLayout.dialog:
         await showDialog<void>(
           context: context,
+          animationStyle: reduce ? AnimationStyle.noAnimation : null,
           builder: (dialogContext) => Dialog(
             insetPadding: const EdgeInsets.symmetric(
               horizontal: 20,
@@ -119,7 +137,7 @@ class QuickInputPanel extends ConsumerStatefulWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-                child: panel,
+                child: panel(dialogContext),
               ),
             ),
           ),
@@ -132,7 +150,9 @@ class QuickInputPanel extends ConsumerStatefulWidget {
           barrierLabel: MaterialLocalizations.of(context)
               .modalBarrierDismissLabel,
           barrierColor: Colors.black.withValues(alpha: 0.24),
-          transitionDuration: const Duration(milliseconds: 260),
+          transitionDuration: reduce
+              ? Duration.zero
+              : const Duration(milliseconds: 260),
           pageBuilder: (dialogContext, _, _) => Align(
             alignment: AlignmentDirectional.centerEnd,
             child: Material(
@@ -145,7 +165,7 @@ class QuickInputPanel extends ConsumerStatefulWidget {
                   left: false,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-                    child: panel,
+                    child: panel(dialogContext),
                   ),
                 ),
               ),
@@ -167,6 +187,7 @@ class QuickInputPanel extends ConsumerStatefulWidget {
           },
         );
     }
+    if (submitted && context.mounted) onSubmit();
   }
 
   static QuickPanelLayout _resolveLayout(QuickPanelLayout layout, Size size) {
@@ -471,11 +492,28 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     () => FocusNode(debugLabel: 'quick key ${symbol.id}'),
   );
 
+  void _dismissInline() => setState(() {
+    if (_query.isNotEmpty) {
+      _query = '';
+      _search.clear();
+    } else {
+      _view = _PanelView.symbols;
+    }
+  });
+
+  void _escape() {
+    if (_query.isNotEmpty || _view == _PanelView.history) {
+      _dismissInline();
+    } else {
+      _close();
+    }
+  }
+
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     if (_searchFocus.hasFocus || _editorFocus.hasFocus) {
       if (event.logicalKey == LogicalKeyboardKey.escape) {
-        _close();
+        _escape();
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -512,7 +550,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
-      _close();
+      _escape();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -565,25 +603,46 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
       ],
     );
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
-            _undoStep,
-        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _undoStep,
-        const SingleActivator(LogicalKeyboardKey.keyY, control: true):
-            _redoStep,
-        const SingleActivator(LogicalKeyboardKey.keyY, meta: true): _redoStep,
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
-          _searchFocus.requestFocus();
+    return InlineBack(
+      active: _query.isNotEmpty || _view == _PanelView.history,
+      dismiss: _dismissInline,
+      builder: (context, progress) => CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+              _undoStep,
+          const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _undoStep,
+          const SingleActivator(LogicalKeyboardKey.keyY, control: true):
+              _redoStep,
+          const SingleActivator(LogicalKeyboardKey.keyY, meta: true): _redoStep,
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
+            _searchFocus.requestFocus();
+          },
+          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () {
+            _searchFocus.requestFocus();
+          },
         },
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () {
-          _searchFocus.requestFocus();
-        },
-      },
-      child: Focus(
-        focusNode: _gridFocus,
-        onKeyEvent: _handleKey,
-        child: content,
+        child: Focus(
+          focusNode: _gridFocus,
+          onKeyEvent: _handleKey,
+          child: LayoutBuilder(
+            builder: (context, limits) {
+              final minHeight =
+                  608 *
+                  MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+              return Opacity(
+                opacity: 1 - progress * .65,
+                child: Transform.translate(
+                  offset: Offset(28 * progress, 0),
+                  child: limits.maxHeight < minHeight
+                      ? SingleChildScrollView(
+                          child: SizedBox(height: minHeight, child: content),
+                        )
+                      : content,
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -641,7 +700,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
           ),
           child: AppTooltip(
             message: nextEraText(context, 'Recent expressions', '最近表达式'),
-            child: IconButton(
+            child: p.IconButton(
               onPressed: () => setState(
                 () => _view = _view == _PanelView.history
                     ? _PanelView.symbols
@@ -657,7 +716,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
         ),
         AppTooltip(
           message: MaterialLocalizations.of(context).closeButtonTooltip,
-          child: IconButton(
+          child: p.IconButton(
             onPressed: _close,
             icon: const Icon(Icons.close_rounded),
           ),
@@ -768,8 +827,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                 ],
               ),
               const SizedBox(height: 6),
-              // Always-editable live TextField bound directly to widget.target!
-              TextField(
+              // Keep one live Prism editor bound to the original controller.
+              WorkbenchField(
                 controller: widget.target,
                 focusNode: _editorFocus,
                 onChanged: widget.onChanged,
@@ -949,8 +1008,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
 
   Widget _buildSearch(BuildContext context) {
     return SizedBox(
-      height: 44,
-      child: TextField(
+      height: math.max(48.0, MediaQuery.textScalerOf(context).scale(28) + 20),
+      child: WorkbenchField(
         controller: _search,
         focusNode: _searchFocus,
         textInputAction: TextInputAction.search,
@@ -968,7 +1027,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
           prefixIcon: const Icon(Icons.search_rounded, size: 20),
           suffixIcon: _query.isEmpty
               ? null
-              : IconButton(
+              : p.IconButton(
                   onPressed: () {
                     _search.clear();
                     setState(() => _query = '');
@@ -1388,13 +1447,13 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
           if (narrow)
             AppTooltip(
               message: nextEraText(context, 'Close', '关闭'),
-              child: IconButton(
+              child: p.IconButton(
                 onPressed: _close,
                 icon: const Icon(Icons.check_rounded),
               ),
             )
           else
-            OutlinedButton(
+            p.OutlinedButton(
               onPressed: _close,
               child: Text(nextEraText(context, 'Done', '完成')),
             ),
@@ -1405,7 +1464,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
             valueListenable: widget.target,
             builder: (context, value, _) {
               final enabled = value.text.trim().isNotEmpty;
-              return FilledButton.icon(
+              return p.FilledButton.icon(
                 onPressed: enabled ? _submit : null,
                 icon: const Icon(Icons.play_arrow_rounded),
                 label: Text(
@@ -1415,7 +1474,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                style: FilledButton.styleFrom(
+                style: p.ButtonStyle.from(
                   minimumSize: Size(0, tokens.controlMinHeight - 4),
                   backgroundColor: scheme.primary,
                 ),
@@ -1449,16 +1508,15 @@ class _TinyCaretButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return AppTooltip(
       message: tooltip,
-      child: InkWell(
+      child: PressableScale(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(8),
+        child: p.Surface(
+          shape: p.AppShape.all(8),
+          color: scheme.surfaceContainerHigh,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Icon(icon, size: 16, color: scheme.onSurfaceVariant),
           ),
-          child: Icon(icon, size: 16, color: scheme.onSurfaceVariant),
         ),
       ),
     );
@@ -1582,13 +1640,13 @@ class _ActionIcon extends StatelessWidget {
         child: GestureDetector(
           onLongPress: onLongPress,
           onLongPressEnd: (_) => onLongPressEnd?.call(),
-          child: IconButton.filledTonal(
+          child: p.IconButton.filled(
             onPressed: onPressed,
             icon: Icon(icon, size: 20),
-            visualDensity: narrow
-                ? const VisualDensity(horizontal: -2, vertical: -1)
-                : null,
-            style: IconButton.styleFrom(
+            style: p.ButtonStyle.from(
+              visualDensity: narrow
+                  ? const p.VisualDensity(horizontal: -2, vertical: -1)
+                  : null,
               backgroundColor: scheme.surfaceContainerHigh,
               foregroundColor: scheme.onSurfaceVariant,
             ),

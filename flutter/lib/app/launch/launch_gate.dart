@@ -61,7 +61,11 @@ class _LaunchGateState extends State<LaunchGate> with TickerProviderStateMixin {
   void _dismiss() {
     if (_dismissed || !mounted) return;
     _dismissed = true;
-    _exit.forward();
+    if (widget.reduceMotion) {
+      _exit.value = 1;
+    } else {
+      _exit.forward();
+    }
   }
 
   @override

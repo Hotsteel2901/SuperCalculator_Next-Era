@@ -1,9 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../core/backend/providers.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class EquationsPage extends ConsumerStatefulWidget {
@@ -55,7 +57,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _expression,
                   decoration: InputDecoration(
                     labelText: nextEraText(context, 'f(x) = 0', 'f(x) = 0'),
@@ -63,7 +65,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                WorkbenchField(
                   controller: _secondExpression,
                   decoration: InputDecoration(
                     labelText: nextEraText(
@@ -84,7 +86,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                 const SizedBox(height: 18),
                 FormRow(
                   children: <Widget>[
-                    TextField(
+                    WorkbenchField(
                       controller: _guess,
                       decoration: InputDecoration(
                         labelText: nextEraText(
@@ -97,7 +99,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                         decimal: true,
                       ),
                     ),
-                    TextField(
+                    WorkbenchField(
                       controller: _minimum,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Minimum', '最小值'),
@@ -106,7 +108,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                         decimal: true,
                       ),
                     ),
-                    TextField(
+                    WorkbenchField(
                       controller: _maximum,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Maximum', '最大值'),
@@ -115,7 +117,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                         decimal: true,
                       ),
                     ),
-                    TextField(
+                    WorkbenchField(
                       controller: _systemY,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'System y₀', '方程组 y₀'),
@@ -130,38 +132,38 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                   spacing: 12,
                   runSpacing: 12,
                   children: <Widget>[
-                    FilledButton.icon(
+                    p.FilledButton.icon(
                       onPressed: _busy ? null : _solve,
                       icon: const Icon(Icons.bolt),
                       label: Text(nextEraText(context, 'Solve', '求解')),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : _scanRoots,
                       icon: const Icon(Icons.search),
                       label: Text(nextEraText(context, 'Scan roots', '扫描全部根')),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : _findIntersections,
                       icon: const Icon(Icons.merge_type),
                       label: Text(
                         nextEraText(context, 'Intersections', '曲线交点'),
                       ),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : _solveSystem,
                       icon: const Icon(Icons.grid_3x3),
                       label: Text(
                         nextEraText(context, 'Solve 2D system', '求解二维方程组'),
                       ),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : _tangent,
                       icon: const Icon(Icons.show_chart),
                       label: Text(
                         nextEraText(context, 'Tangent / normal', '切线 / 法线'),
                       ),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy
                           ? null
                           : () {
@@ -171,7 +173,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                       icon: const Icon(Icons.arrow_downward),
                       label: Text(nextEraText(context, 'Minimum', '最小值')),
                     ),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy
                           ? null
                           : () {
@@ -195,7 +197,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
           ),
           if (_busy) ...<Widget>[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(),
+            const p.LinearProgressIndicator(),
           ],
         ],
       ),

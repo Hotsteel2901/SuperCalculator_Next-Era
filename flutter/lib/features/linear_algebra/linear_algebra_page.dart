@@ -1,9 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../core/backend/providers.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class LinearAlgebraPage extends ConsumerStatefulWidget {
@@ -69,7 +71,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _left,
                   minLines: 2,
                   maxLines: 5,
@@ -84,7 +86,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                WorkbenchField(
                   controller: _right,
                   minLines: 2,
                   maxLines: 5,
@@ -96,15 +98,14 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                 const SizedBox(height: 12),
                 FormRow(
                   children: <Widget>[
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
+                    WorkbenchChoice<String>(
                       initialValue: _operation,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Operation', '运算'),
                       ),
                       items: operations.entries
                           .map(
-                            (entry) => DropdownMenuItem<String>(
+                            (entry) => WorkbenchOption<String>(
                               value: entry.key,
                               child: Text(entry.value),
                             ),
@@ -116,7 +117,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                         }
                       },
                     ),
-                    FilledButton.icon(
+                    p.FilledButton.icon(
                       onPressed: _busy ? null : _calculate,
                       icon: const Icon(Icons.play_arrow),
                       label: Text(nextEraText(context, 'Run', '执行')),
@@ -127,7 +128,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
             ),
           ),
           const SizedBox(height: 16),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy) const p.LinearProgressIndicator(),
           if (_error != null) ...<Widget>[
             ResultCard(value: '', error: _error),
             const SizedBox(height: 16),
@@ -160,15 +161,14 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                   children: <Widget>[
                     _field(_sparseRows, 'Rows', '行数'),
                     _field(_sparseColumns, 'Columns', '列数'),
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
+                    WorkbenchChoice<String>(
                       initialValue: _sparseOperation,
                       decoration: InputDecoration(
                         labelText: nextEraText(context, 'Operation', '运算'),
                       ),
                       items: <String>['spmv', 'conjugate-gradient']
                           .map(
-                            (value) => DropdownMenuItem<String>(
+                            (value) => WorkbenchOption<String>(
                               value: value,
                               child: Text(value),
                             ),
@@ -180,7 +180,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                WorkbenchField(
                   controller: _sparseEntries,
                   decoration: InputDecoration(
                     labelText: nextEraText(context, 'COO entries', 'COO 条目'),
@@ -192,7 +192,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                   children: <Widget>[
                     _field(_sparseVector, 'Vector b', '向量 b'),
                     _field(_sparseInitial, 'Initial x', '初始 x'),
-                    OutlinedButton.icon(
+                    p.OutlinedButton.icon(
                       onPressed: _busy ? null : _calculateSparse,
                       icon: const Icon(Icons.functions),
                       label: Text(nextEraText(context, 'Run sparse', '执行稀疏运算')),
@@ -208,7 +208,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
   }
 
   Widget _field(TextEditingController controller, String en, String zh) {
-    return TextField(
+    return WorkbenchField(
       controller: controller,
       decoration: InputDecoration(labelText: nextEraText(context, en, zh)),
       keyboardType: const TextInputType.numberWithOptions(signed: true),

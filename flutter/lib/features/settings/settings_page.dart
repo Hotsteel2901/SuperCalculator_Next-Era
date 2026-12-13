@@ -1,14 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../app/theme/design_tokens.dart';
 import '../../app/theme/monet.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/ui/back_layers.dart';
 import '../../core/ui/expressive/expressive_widgets.dart';
 import '../../core/ui/expressive/motion.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/flight.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 /// Appearance, behaviour and accessibility settings for the whole application.
@@ -73,849 +76,881 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final showAbout =
         search.isEmpty || 'about version license 关于 版本 许可'.contains(search);
 
-    return FeaturePageFrame(
-      title: l10n.settings,
-      icon: Icons.tune_rounded,
-      subtitle: nextEraText(
-        context,
-        'Every option applies immediately and is stored on this device.',
-        '所有选项即时生效，并保存在本设备。',
-      ),
-      actions: <Widget>[
-        AppTooltip(
-          message: strings.search,
-          child: IconButton(
-            onPressed: () => setState(() {
-              _searching = !_searching;
-              if (!_searching) {
-                _search.clear();
-                _query = '';
-              }
-            }),
-            icon: Icon(
-              _searching ? Icons.search_off_rounded : Icons.search_rounded,
-            ),
-          ),
+    return InlineBack(
+      active: _searching,
+      dismiss: () => setState(() {
+        _searching = false;
+        _search.clear();
+        _query = '';
+      }),
+      builder: (context, progress) => FeaturePageFrame(
+        title: l10n.settings,
+        icon: Icons.tune_rounded,
+        subtitle: nextEraText(
+          context,
+          'Every option applies immediately and is stored on this device.',
+          '所有选项即时生效，并保存在本设备。',
         ),
-        AppTooltip(
-          message: strings.resetAll,
-          child: IconButton(
-            onPressed: () => _confirmReset(context),
-            icon: const Icon(Icons.restart_alt_rounded),
-          ),
-        ),
-        const SizedBox(width: 4),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (_searching) ...<Widget>[
-            TextField(
-              controller: _search,
-              autofocus: true,
-              onChanged: (value) =>
-                  setState(() => _query = value.trim().toLowerCase()),
-              decoration: InputDecoration(
-                hintText: strings.searchHint,
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: () {
-                          _search.clear();
-                          setState(() => _query = '');
-                        },
-                        icon: const Icon(Icons.close_rounded),
-                      ),
+        actions: <Widget>[
+          AppTooltip(
+            key: const ValueKey('settings-search'),
+            message: strings.search,
+            child: p.IconButton(
+              onPressed: () => setState(() {
+                _searching = !_searching;
+                if (!_searching) {
+                  _search.clear();
+                  _query = '';
+                }
+              }),
+              icon: Icon(
+                _searching ? Icons.search_off_rounded : Icons.search_rounded,
               ),
             ),
-            const SizedBox(height: 12),
-          ],
-          if (_query.isEmpty) ...<Widget>[
-            _PreviewCard(settings: settings),
-            const SizedBox(height: 18),
-          ],
-          if (showAppearance) ...<Widget>[
-            SectionHeader(
-              title: strings.appearance,
-              subtitle: strings.appearanceHint,
-              icon: Icons.palette_outlined,
+          ),
+          AppTooltip(
+            key: const ValueKey('settings-reset'),
+            message: strings.resetAll,
+            child: p.IconButton(
+              onPressed: () => _confirmReset(context),
+              icon: const Icon(Icons.restart_alt_rounded),
             ),
-            AppCard(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (_matches(
-                    '${strings.themeMode} ${strings.system}',
-                  )) ...<Widget>[
-                    SettingsTile(
-                      icon: Icons.brightness_6_outlined,
-                      title: strings.themeMode,
-                      subtitle: strings.themeModeHint,
-                      trailing: _ThemeModeToggle(
-                        mode: settings.themeMode,
-                        onChanged: (mode) =>
-                            _update((s) => s.copyWith(themeMode: mode)),
+          ),
+          const SizedBox(width: 4),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (_searching) ...<Widget>[
+              Align(
+                heightFactor: 1 - .75 * progress,
+                child: Opacity(
+                  opacity: 1 - progress,
+                  child: WorkbenchField(
+                    controller: _search,
+                    autofocus: true,
+                    onChanged: (value) =>
+                        setState(() => _query = value.trim().toLowerCase()),
+                    decoration: InputDecoration(
+                      hintText: strings.searchHint,
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : p.IconButton(
+                              onPressed: () {
+                                _search.clear();
+                                setState(() => _query = '');
+                              },
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_query.isEmpty) ...<Widget>[
+              _PreviewCard(settings: settings),
+              const SizedBox(height: 18),
+            ],
+            if (showAppearance) ...<Widget>[
+              SectionHeader(
+                title: strings.appearance,
+                subtitle: strings.appearanceHint,
+                icon: Icons.palette_outlined,
+              ),
+              AppCard(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (_matches(
+                      '${strings.themeMode} ${strings.system}',
+                    )) ...<Widget>[
+                      SettingsTile(
+                        icon: Icons.brightness_6_outlined,
+                        title: strings.themeMode,
+                        subtitle: strings.themeModeHint,
+                        trailing: _ThemeModeToggle(
+                          mode: settings.themeMode,
+                          onChanged: (mode) =>
+                              _update((s) => s.copyWith(themeMode: mode)),
+                        ),
                       ),
-                    ),
-                    const SoftDivider(indent: 12, endIndent: 12),
-                  ],
-                  if (_matches('monet ${strings.dynamicColor}')) ...<Widget>[
-                    SettingsSwitchTile(
-                      icon: Icons.wallpaper_outlined,
-                      title: strings.dynamicColor,
-                      subtitle: _monetSubtitle(seeds.asData?.value),
-                      value: settings.monetEnabled,
-                      onChanged: (value) =>
-                          _update((s) => s.copyWith(monetEnabled: value)),
-                    ),
-                    const SoftDivider(indent: 12, endIndent: 12),
-                  ],
-                  if (_matches('${strings.seedPalette} palette')) ...<Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Icon(
-                                Icons.color_lens_outlined,
-                                size: 22,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Text(
-                                  strings.seedPalette,
-                                  style: Theme.of(context).textTheme.bodyLarge
-                                      ?.copyWith(fontWeight: FontWeight.w600),
+                      const SoftDivider(indent: 12, endIndent: 12),
+                    ],
+                    if (_matches('monet ${strings.dynamicColor}')) ...<Widget>[
+                      SettingsSwitchTile(
+                        icon: Icons.wallpaper_outlined,
+                        title: strings.dynamicColor,
+                        subtitle: _monetSubtitle(seeds.asData?.value),
+                        value: settings.monetEnabled,
+                        onChanged: (value) =>
+                            _update((s) => s.copyWith(monetEnabled: value)),
+                      ),
+                      const SoftDivider(indent: 12, endIndent: 12),
+                    ],
+                    if (_matches('${strings.seedPalette} palette')) ...<Widget>[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.color_lens_outlined,
+                                  size: 22,
+                                  color: scheme.onSurfaceVariant,
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: SeedPalette.values
-                                .map((palette) {
-                                  final selected =
-                                      settings.seedPalette == palette;
-                                  return AppTooltip(
-                                    message: _paletteLabel(palette, strings),
-                                    child: PressableScale(
-                                      onTap: () => _update(
-                                        (s) => s.copyWith(seedPalette: palette),
-                                      ),
-                                      child: AnimatedContainer(
-                                        duration: tokens.scaled(
-                                          const Duration(milliseconds: 200),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    strings.seedPalette,
+                                    style: Theme.of(context).textTheme.bodyLarge
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: SeedPalette.values
+                                  .map((palette) {
+                                    final selected =
+                                        settings.seedPalette == palette;
+                                    return AppTooltip(
+                                      message: _paletteLabel(palette, strings),
+                                      child: PressableScale(
+                                        onTap: () => _update(
+                                          (s) =>
+                                              s.copyWith(seedPalette: palette),
                                         ),
-                                        width: 40,
-                                        height: 40,
-                                        decoration: ShapeDecoration(
-                                          color: palette.seedColor,
-                                          shape: selected
-                                              ? const CircleBorder(
-                                                  side: BorderSide(
-                                                    color: Colors.white,
-                                                    width: 3,
+                                        child: AnimatedContainer(
+                                          duration: tokens.scaled(
+                                            const Duration(milliseconds: 200),
+                                          ),
+                                          width: 40,
+                                          height: 40,
+                                          decoration: ShapeDecoration(
+                                            color: palette.seedColor,
+                                            shape: selected
+                                                ? const CircleBorder(
+                                                    side: BorderSide(
+                                                      color: Colors.white,
+                                                      width: 3,
+                                                    ),
+                                                  )
+                                                : CircleBorder(
+                                                    side: BorderSide(
+                                                      color:
+                                                          scheme.outlineVariant,
+                                                    ),
                                                   ),
+                                            shadows: selected
+                                                ? <BoxShadow>[
+                                                    BoxShadow(
+                                                      color: palette.seedColor
+                                                          .withValues(
+                                                            alpha: 0.4,
+                                                          ),
+                                                      blurRadius: 12,
+                                                    ),
+                                                  ]
+                                                : null,
+                                          ),
+                                          child: selected
+                                              ? const Icon(
+                                                  Icons.check_rounded,
+                                                  size: 20,
+                                                  color: Colors.white,
                                                 )
-                                              : CircleBorder(
-                                                  side: BorderSide(
-                                                    color:
-                                                        scheme.outlineVariant,
-                                                  ),
-                                                ),
-                                          shadows: selected
-                                              ? <BoxShadow>[
-                                                  BoxShadow(
-                                                    color: palette.seedColor
-                                                        .withValues(alpha: 0.4),
-                                                    blurRadius: 12,
-                                                  ),
-                                                ]
                                               : null,
                                         ),
-                                        child: selected
-                                            ? const Icon(
-                                                Icons.check_rounded,
-                                                size: 20,
-                                                color: Colors.white,
-                                              )
-                                            : null,
                                       ),
-                                    ),
-                                  );
-                                })
-                                .toList(growable: false),
-                          ),
-                        ],
+                                    );
+                                  })
+                                  .toList(growable: false),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SoftDivider(indent: 12, endIndent: 12),
+                    ],
+                    if (_matches(
+                      '${strings.paletteStyle} tonal vibrant',
+                    )) ...<Widget>[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              strings.paletteStyle,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              strings.paletteStyleHint,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: 10),
+                            SettingsChoice<MonetStyle>(
+                              values: MonetStyle.values,
+                              selected: settings.monetStyle,
+                              labelOf: (style) => _styleLabel(style, strings),
+                              onSelected: (style) =>
+                                  _update((s) => s.copyWith(monetStyle: style)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SoftDivider(indent: 12, endIndent: 12),
+                    ],
+                    if (_matches(strings.contrast)) ...<Widget>[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              strings.contrast,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 10),
+                            SettingsChoice<MonetContrast>(
+                              values: MonetContrast.values,
+                              selected: settings.monetContrast,
+                              labelOf: (value) =>
+                                  _contrastLabel(value, strings),
+                              onSelected: (value) => _update(
+                                (s) => s.copyWith(monetContrast: value),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SoftDivider(indent: 12, endIndent: 12),
+                    ],
+                    if (_matches(strings.intensity)) ...<Widget>[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              strings.intensity,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              _intensityDescription(l10n, settings.intensity),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: 10),
+                            SettingsChoice<ExpressiveIntensity>(
+                              values: ExpressiveIntensity.values,
+                              selected: settings.intensity,
+                              labelOf: (value) =>
+                                  _intensityLabel(value, strings),
+                              onSelected: (value) =>
+                                  _update((s) => s.copyWith(intensity: value)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SoftDivider(indent: 12, endIndent: 12),
+                    ],
+                    if (_matches('${strings.shapes} corner')) ...<Widget>[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              strings.shapes,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 10),
+                            SettingsChoice<CornerStyle>(
+                              values: CornerStyle.values,
+                              selected: settings.cornerStyle,
+                              labelOf: (value) => value == CornerStyle.rounded
+                                  ? strings.rounded
+                                  : strings.squircle,
+                              iconOf: (value) => value == CornerStyle.rounded
+                                  ? Icons.crop_square_rounded
+                                  : Icons.blur_on_rounded,
+                              onSelected: (value) => _update(
+                                (s) => s.copyWith(cornerStyle: value),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SoftDivider(indent: 12, endIndent: 12),
+                    ],
+                    SettingsSlider(
+                      icon: Icons.format_size_rounded,
+                      title: strings.textScale,
+                      subtitle: strings.textScaleHint,
+                      value: settings.textScale,
+                      min: 0.85,
+                      max: 1.45,
+                      divisions: 12,
+                      valueLabel: (value) => '${(value * 100).round()}%',
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(textScale: value)),
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
+                    SettingsSwitchTile(
+                      icon: Icons.format_bold_rounded,
+                      title: strings.boldText,
+                      value: settings.boldText,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(boldText: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.contrast_rounded,
+                      title: strings.highContrast,
+                      subtitle: strings.highContrastHint,
+                      value: settings.highContrast,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(highContrast: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.touch_app_outlined,
+                      title: strings.largeTargets,
+                      value: settings.largeTouchTargets,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(largeTouchTargets: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.info_outline_rounded,
+                      title: strings.tooltips,
+                      value: settings.showTooltips,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(showTooltips: value)),
+                    ),
                   ],
-                  if (_matches(
-                    '${strings.paletteStyle} tonal vibrant',
-                  )) ...<Widget>[
+                ),
+              ),
+              const SizedBox(height: 18),
+            ],
+            if (showMotion) ...<Widget>[
+              SectionHeader(
+                title: strings.motion,
+                subtitle: strings.motionHint,
+                icon: Icons.animation_rounded,
+              ),
+              AppCard(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            strings.paletteStyle,
+                            strings.motionSpeed,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 10),
+                          SettingsChoice<MotionSpeed>(
+                            values: MotionSpeed.values,
+                            selected: settings.motionSpeed,
+                            labelOf: (value) => switch (value) {
+                              MotionSpeed.calm => strings.calm,
+                              MotionSpeed.standard => strings.standard,
+                              MotionSpeed.brisk => strings.brisk,
+                              MotionSpeed.lively => strings.lively,
+                            },
+                            onSelected: (value) =>
+                                _update((s) => s.copyWith(motionSpeed: value)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SoftDivider(indent: 12, endIndent: 12),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            strings.reduceMotion,
                             style: Theme.of(context).textTheme.bodyLarge
                                 ?.copyWith(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            strings.paletteStyleHint,
+                            strings.reduceMotionHint,
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: scheme.onSurfaceVariant),
                           ),
                           const SizedBox(height: 10),
-                          SettingsChoice<MonetStyle>(
-                            values: MonetStyle.values,
-                            selected: settings.monetStyle,
-                            labelOf: (style) => _styleLabel(style, strings),
-                            onSelected: (style) =>
-                                _update((s) => s.copyWith(monetStyle: style)),
+                          SettingsChoice<ReduceMotionPreference>(
+                            values: ReduceMotionPreference.values,
+                            selected: settings.reduceMotion,
+                            labelOf: (value) => switch (value) {
+                              ReduceMotionPreference.system =>
+                                strings.followSystem,
+                              ReduceMotionPreference.reduce =>
+                                strings.alwaysReduce,
+                              ReduceMotionPreference.allow =>
+                                strings.alwaysAllow,
+                            },
+                            onSelected: (value) =>
+                                _update((s) => s.copyWith(reduceMotion: value)),
                           ),
                         ],
                       ),
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
+                    SettingsSwitchTile(
+                      icon: Icons.draw_outlined,
+                      title: strings.animatePlot,
+                      subtitle: strings.animatePlotHint,
+                      value: settings.animatePlotDraw,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(animatePlotDraw: value)),
+                    ),
                   ],
-                  if (_matches(strings.contrast)) ...<Widget>[
+                ),
+              ),
+              const SizedBox(height: 18),
+            ],
+            if (showPlot) ...<Widget>[
+              SectionHeader(
+                title: strings.plot,
+                subtitle: strings.plotHint,
+                icon: Icons.show_chart_rounded,
+              ),
+              AppCard(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            strings.contrast,
+                            strings.resolution,
                             style: Theme.of(context).textTheme.bodyLarge
                                 ?.copyWith(fontWeight: FontWeight.w600),
                           ),
+                          const SizedBox(height: 3),
+                          Text(
+                            strings.resolutionHint,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
                           const SizedBox(height: 10),
-                          SettingsChoice<MonetContrast>(
-                            values: MonetContrast.values,
-                            selected: settings.monetContrast,
-                            labelOf: (value) => _contrastLabel(value, strings),
+                          SettingsChoice<PlotResolution>(
+                            values: PlotResolution.values,
+                            selected: settings.plotResolution,
+                            labelOf: (value) => switch (value) {
+                              PlotResolution.adaptive => strings.adaptive,
+                              PlotResolution.balanced => '2.4k',
+                              PlotResolution.high => '4.8k',
+                              PlotResolution.ultra => '8k',
+                            },
                             onSelected: (value) => _update(
-                              (s) => s.copyWith(monetContrast: value),
+                              (s) => s.copyWith(plotResolution: value),
                             ),
                           ),
                         ],
                       ),
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
-                  ],
-                  if (_matches(strings.intensity)) ...<Widget>[
+                    SettingsSwitchTile(
+                      icon: Icons.auto_graph_rounded,
+                      title: strings.adaptiveSampling,
+                      subtitle: strings.adaptiveSamplingHint,
+                      value: settings.adaptiveSampling,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(adaptiveSampling: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.sync_rounded,
+                      title: strings.autoResample,
+                      subtitle: strings.autoResampleHint,
+                      value: settings.autoResample,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(autoResample: value)),
+                    ),
+                    SettingsSlider(
+                      icon: Icons.line_weight_rounded,
+                      title: strings.curveThickness,
+                      value: settings.curveThickness,
+                      min: 1,
+                      max: 5,
+                      divisions: 20,
+                      valueLabel: (value) => '${value.toStringAsFixed(1)} px',
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(curveThickness: value)),
+                    ),
+                    const SoftDivider(indent: 12, endIndent: 12),
+                    SettingsSwitchTile(
+                      icon: Icons.grid_on_rounded,
+                      title: strings.grid,
+                      value: settings.showGrid,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(showGrid: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.numbers_rounded,
+                      title: strings.axisLabels,
+                      value: settings.showAxisLabels,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(showAxisLabels: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.ads_click_rounded,
+                      title: strings.tapToMark,
+                      value: settings.tapToMark,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(tapToMark: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.zoom_in_map_rounded,
+                      title: strings.doubleTapZoom,
+                      value: settings.doubleTapZoom,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(doubleTapZoom: value)),
+                    ),
+                    const SoftDivider(indent: 12, endIndent: 12),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            strings.plotBackground,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 10),
+                          SettingsChoice<PlotBackgroundStyle>(
+                            values: PlotBackgroundStyle.values,
+                            selected: settings.plotBackground,
+                            labelOf: (value) => switch (value) {
+                              PlotBackgroundStyle.surface => strings.surface,
+                              PlotBackgroundStyle.container =>
+                                strings.container,
+                              PlotBackgroundStyle.contrast =>
+                                strings.contrastOption,
+                            },
+                            onSelected: (value) => _update(
+                              (s) => s.copyWith(plotBackground: value),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SoftDivider(indent: 12, endIndent: 12),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            strings.intensity,
+                            strings.meshDensity,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 10),
+                          SettingsChoice<MeshDensity>(
+                            values: MeshDensity.values,
+                            selected: settings.meshDensity,
+                            labelOf: (value) => switch (value) {
+                              MeshDensity.low => strings.low,
+                              MeshDensity.medium => strings.medium,
+                              MeshDensity.high => strings.high,
+                            },
+                            onSelected: (value) =>
+                                _update((s) => s.copyWith(meshDensity: value)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+            ],
+            if (showInput) ...<Widget>[
+              SectionHeader(
+                title: strings.input,
+                subtitle: strings.inputHint,
+                icon: Icons.tune_rounded,
+              ),
+              AppCard(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            strings.quickPanel,
                             style: Theme.of(context).textTheme.bodyLarge
                                 ?.copyWith(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            _intensityDescription(l10n, settings.intensity),
+                            strings.quickPanelHint,
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: scheme.onSurfaceVariant),
                           ),
                           const SizedBox(height: 10),
-                          SettingsChoice<ExpressiveIntensity>(
-                            values: ExpressiveIntensity.values,
-                            selected: settings.intensity,
-                            labelOf: (value) => _intensityLabel(value, strings),
-                            onSelected: (value) =>
-                                _update((s) => s.copyWith(intensity: value)),
+                          SettingsChoice<QuickPanelLayout>(
+                            values: QuickPanelLayout.values,
+                            selected: settings.quickPanelLayout,
+                            labelOf: (value) => switch (value) {
+                              QuickPanelLayout.automatic => strings.automatic,
+                              QuickPanelLayout.bottomSheet => strings.sheet,
+                              QuickPanelLayout.sidePanel => strings.sidePanel,
+                              QuickPanelLayout.dialog => strings.dialog,
+                            },
+                            onSelected: (value) => _update(
+                              (s) => s.copyWith(quickPanelLayout: value),
+                            ),
                           ),
                         ],
                       ),
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
-                  ],
-                  if (_matches('${strings.shapes} corner')) ...<Widget>[
+                    SettingsSwitchTile(
+                      icon: Icons.vibration_rounded,
+                      title: strings.haptics,
+                      value: settings.haptics,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(haptics: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.keyboard_return_rounded,
+                      title: strings.autoEvaluate,
+                      subtitle: strings.autoEvaluateHint,
+                      value: settings.autoEvaluate,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(autoEvaluate: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.keyboard_command_key_rounded,
+                      title: strings.shortcuts,
+                      value: settings.keyboardShortcuts,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(keyboardShortcuts: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.cleaning_services_outlined,
+                      title: strings.confirmReset,
+                      value: settings.confirmReset,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(confirmReset: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.functions_rounded,
+                      title: strings.precision,
+                      subtitle: strings.precisionHint,
+                      value: settings.numberPrecision != NumberPrecision.auto,
+                      onChanged: (value) => _update(
+                        (s) => s.copyWith(
+                          numberPrecision: value
+                              ? NumberPrecision.ten
+                              : NumberPrecision.auto,
+                        ),
+                      ),
+                    ),
+                    if (settings.numberPrecision != NumberPrecision.auto)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                        child: SettingsChoice<NumberPrecision>(
+                          values: <NumberPrecision>[
+                            NumberPrecision.six,
+                            NumberPrecision.eight,
+                            NumberPrecision.ten,
+                            NumberPrecision.twelve,
+                          ],
+                          selected: settings.numberPrecision,
+                          labelOf: (value) =>
+                              '${value.digits} ${strings.digits}',
+                          onSelected: (value) => _update(
+                            (s) => s.copyWith(numberPrecision: value),
+                          ),
+                        ),
+                      ),
+                    const SoftDivider(indent: 12, endIndent: 12),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            strings.shapes,
+                            strings.startPage,
                             style: Theme.of(context).textTheme.bodyLarge
                                 ?.copyWith(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 10),
-                          SettingsChoice<CornerStyle>(
-                            values: CornerStyle.values,
-                            selected: settings.cornerStyle,
-                            labelOf: (value) => value == CornerStyle.rounded
-                                ? strings.rounded
-                                : strings.squircle,
-                            iconOf: (value) => value == CornerStyle.rounded
-                                ? Icons.crop_square_rounded
-                                : Icons.blur_on_rounded,
+                          SettingsChoice<StartPage>(
+                            values: StartPage.values,
+                            selected: settings.startPage,
+                            labelOf: (value) => switch (value) {
+                              StartPage.home => strings.home,
+                              StartPage.plotting => strings.plotting,
+                              StartPage.history => strings.history,
+                            },
                             onSelected: (value) =>
-                                _update((s) => s.copyWith(cornerStyle: value)),
+                                _update((s) => s.copyWith(startPage: value)),
                           ),
                         ],
                       ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+            ],
+            if (showData) ...<Widget>[
+              SectionHeader(
+                title: strings.data,
+                subtitle: strings.dataHint,
+                icon: Icons.storage_rounded,
+              ),
+              AppCard(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            strings.historyLimit,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 10),
+                          SettingsChoice<int>(
+                            values: const <int>[25, 50, 100, 200],
+                            selected: settings.historyLimit,
+                            labelOf: (value) => '$value',
+                            onSelected: (value) =>
+                                _update((s) => s.copyWith(historyLimit: value)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Icons.bookmark_add_outlined,
+                      title: strings.autoSaveHistory,
+                      value: settings.autoSaveHistory,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(autoSaveHistory: value)),
+                    ),
+                    SettingsActionTile(
+                      icon: Icons.delete_sweep_outlined,
+                      title: strings.clearHistory,
+                      subtitle: strings.historyCount(history.length),
+                      onTap: history.isEmpty
+                          ? () {}
+                          : () => ref
+                                .read(calculationHistoryProvider.notifier)
+                                .clear(),
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
-                  ],
-                  SettingsSlider(
-                    icon: Icons.format_size_rounded,
-                    title: strings.textScale,
-                    subtitle: strings.textScaleHint,
-                    value: settings.textScale,
-                    min: 0.85,
-                    max: 1.45,
-                    divisions: 12,
-                    valueLabel: (value) => '${(value * 100).round()}%',
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(textScale: value)),
-                  ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  SettingsSwitchTile(
-                    icon: Icons.format_bold_rounded,
-                    title: strings.boldText,
-                    value: settings.boldText,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(boldText: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.contrast_rounded,
-                    title: strings.highContrast,
-                    subtitle: strings.highContrastHint,
-                    value: settings.highContrast,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(highContrast: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.touch_app_outlined,
-                    title: strings.largeTargets,
-                    value: settings.largeTouchTargets,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(largeTouchTargets: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.info_outline_rounded,
-                    title: strings.tooltips,
-                    value: settings.showTooltips,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(showTooltips: value)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-          ],
-          if (showMotion) ...<Widget>[
-            SectionHeader(
-              title: strings.motion,
-              subtitle: strings.motionHint,
-              icon: Icons.animation_rounded,
-            ),
-            AppCard(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          strings.motionSpeed,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 10),
-                        SettingsChoice<MotionSpeed>(
-                          values: MotionSpeed.values,
-                          selected: settings.motionSpeed,
-                          labelOf: (value) => switch (value) {
-                            MotionSpeed.calm => strings.calm,
-                            MotionSpeed.standard => strings.standard,
-                            MotionSpeed.brisk => strings.brisk,
-                            MotionSpeed.lively => strings.lively,
-                          },
-                          onSelected: (value) =>
-                              _update((s) => s.copyWith(motionSpeed: value)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          strings.reduceMotion,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          strings.reduceMotionHint,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 10),
-                        SettingsChoice<ReduceMotionPreference>(
-                          values: ReduceMotionPreference.values,
-                          selected: settings.reduceMotion,
-                          labelOf: (value) => switch (value) {
-                            ReduceMotionPreference.system =>
-                              strings.followSystem,
-                            ReduceMotionPreference.reduce =>
-                              strings.alwaysReduce,
-                            ReduceMotionPreference.allow => strings.alwaysAllow,
-                          },
-                          onSelected: (value) =>
-                              _update((s) => s.copyWith(reduceMotion: value)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  SettingsSwitchTile(
-                    icon: Icons.draw_outlined,
-                    title: strings.animatePlot,
-                    subtitle: strings.animatePlotHint,
-                    value: settings.animatePlotDraw,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(animatePlotDraw: value)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-          ],
-          if (showPlot) ...<Widget>[
-            SectionHeader(
-              title: strings.plot,
-              subtitle: strings.plotHint,
-              icon: Icons.show_chart_rounded,
-            ),
-            AppCard(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          strings.resolution,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          strings.resolutionHint,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 10),
-                        SettingsChoice<PlotResolution>(
-                          values: PlotResolution.values,
-                          selected: settings.plotResolution,
-                          labelOf: (value) => switch (value) {
-                            PlotResolution.adaptive => strings.adaptive,
-                            PlotResolution.balanced => '2.4k',
-                            PlotResolution.high => '4.8k',
-                            PlotResolution.ultra => '8k',
-                          },
-                          onSelected: (value) =>
-                              _update((s) => s.copyWith(plotResolution: value)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  SettingsSwitchTile(
-                    icon: Icons.auto_graph_rounded,
-                    title: strings.adaptiveSampling,
-                    subtitle: strings.adaptiveSamplingHint,
-                    value: settings.adaptiveSampling,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(adaptiveSampling: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.sync_rounded,
-                    title: strings.autoResample,
-                    subtitle: strings.autoResampleHint,
-                    value: settings.autoResample,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(autoResample: value)),
-                  ),
-                  SettingsSlider(
-                    icon: Icons.line_weight_rounded,
-                    title: strings.curveThickness,
-                    value: settings.curveThickness,
-                    min: 1,
-                    max: 5,
-                    divisions: 20,
-                    valueLabel: (value) => '${value.toStringAsFixed(1)} px',
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(curveThickness: value)),
-                  ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  SettingsSwitchTile(
-                    icon: Icons.grid_on_rounded,
-                    title: strings.grid,
-                    value: settings.showGrid,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(showGrid: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.numbers_rounded,
-                    title: strings.axisLabels,
-                    value: settings.showAxisLabels,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(showAxisLabels: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.ads_click_rounded,
-                    title: strings.tapToMark,
-                    value: settings.tapToMark,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(tapToMark: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.zoom_in_map_rounded,
-                    title: strings.doubleTapZoom,
-                    value: settings.doubleTapZoom,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(doubleTapZoom: value)),
-                  ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          strings.plotBackground,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 10),
-                        SettingsChoice<PlotBackgroundStyle>(
-                          values: PlotBackgroundStyle.values,
-                          selected: settings.plotBackground,
-                          labelOf: (value) => switch (value) {
-                            PlotBackgroundStyle.surface => strings.surface,
-                            PlotBackgroundStyle.container => strings.container,
-                            PlotBackgroundStyle.contrast =>
-                              strings.contrastOption,
-                          },
-                          onSelected: (value) =>
-                              _update((s) => s.copyWith(plotBackground: value)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          strings.meshDensity,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 10),
-                        SettingsChoice<MeshDensity>(
-                          values: MeshDensity.values,
-                          selected: settings.meshDensity,
-                          labelOf: (value) => switch (value) {
-                            MeshDensity.low => strings.low,
-                            MeshDensity.medium => strings.medium,
-                            MeshDensity.high => strings.high,
-                          },
-                          onSelected: (value) =>
-                              _update((s) => s.copyWith(meshDensity: value)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-          ],
-          if (showInput) ...<Widget>[
-            SectionHeader(
-              title: strings.input,
-              subtitle: strings.inputHint,
-              icon: Icons.tune_rounded,
-            ),
-            AppCard(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          strings.quickPanel,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          strings.quickPanelHint,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 10),
-                        SettingsChoice<QuickPanelLayout>(
-                          values: QuickPanelLayout.values,
-                          selected: settings.quickPanelLayout,
-                          labelOf: (value) => switch (value) {
-                            QuickPanelLayout.automatic => strings.automatic,
-                            QuickPanelLayout.bottomSheet => strings.sheet,
-                            QuickPanelLayout.sidePanel => strings.sidePanel,
-                            QuickPanelLayout.dialog => strings.dialog,
-                          },
-                          onSelected: (value) => _update(
-                            (s) => s.copyWith(quickPanelLayout: value),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  SettingsSwitchTile(
-                    icon: Icons.vibration_rounded,
-                    title: strings.haptics,
-                    value: settings.haptics,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(haptics: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.keyboard_return_rounded,
-                    title: strings.autoEvaluate,
-                    subtitle: strings.autoEvaluateHint,
-                    value: settings.autoEvaluate,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(autoEvaluate: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.keyboard_command_key_rounded,
-                    title: strings.shortcuts,
-                    value: settings.keyboardShortcuts,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(keyboardShortcuts: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.cleaning_services_outlined,
-                    title: strings.confirmReset,
-                    value: settings.confirmReset,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(confirmReset: value)),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.functions_rounded,
-                    title: strings.precision,
-                    subtitle: strings.precisionHint,
-                    value: settings.numberPrecision != NumberPrecision.auto,
-                    onChanged: (value) => _update(
-                      (s) => s.copyWith(
-                        numberPrecision: value
-                            ? NumberPrecision.ten
-                            : NumberPrecision.auto,
-                      ),
-                    ),
-                  ),
-                  if (settings.numberPrecision != NumberPrecision.auto)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                      child: SettingsChoice<NumberPrecision>(
-                        values: <NumberPrecision>[
-                          NumberPrecision.six,
-                          NumberPrecision.eight,
-                          NumberPrecision.ten,
-                          NumberPrecision.twelve,
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            strings.language,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 10),
+                          SettingsChoice<AppLocale>(
+                            values: AppLocale.values,
+                            selected: settings.locale,
+                            labelOf: (value) => switch (value) {
+                              AppLocale.system => strings.followSystem,
+                              AppLocale.english => 'English',
+                              AppLocale.simplifiedChinese => '简体中文',
+                            },
+                            onSelected: (value) =>
+                                _update((s) => s.copyWith(locale: value)),
+                          ),
                         ],
-                        selected: settings.numberPrecision,
-                        labelOf: (value) => '${value.digits} ${strings.digits}',
-                        onSelected: (value) =>
-                            _update((s) => s.copyWith(numberPrecision: value)),
                       ),
                     ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          strings.startPage,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 10),
-                        SettingsChoice<StartPage>(
-                          values: StartPage.values,
-                          selected: settings.startPage,
-                          labelOf: (value) => switch (value) {
-                            StartPage.home => strings.home,
-                            StartPage.plotting => strings.plotting,
-                            StartPage.history => strings.history,
-                          },
-                          onSelected: (value) =>
-                              _update((s) => s.copyWith(startPage: value)),
-                        ),
-                      ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+            ],
+            if (showAbout) ...<Widget>[
+              SectionHeader(
+                title: strings.about,
+                icon: Icons.info_outline_rounded,
+              ),
+              ModuleLink(
+                key: const ValueKey('settings-about'),
+                path: '/settings/about',
+                child: AppCard(
+                  padding: const EdgeInsets.all(8),
+                  child: SettingsTile(
+                    icon: Icons.calculate_outlined,
+                    title: l10n.appTitle,
+                    subtitle: l10n.aboutTagline,
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ),
+              ),
+            ],
+            if (_query.isNotEmpty &&
+                !showAppearance &&
+                !showMotion &&
+                !showPlot &&
+                !showInput &&
+                !showData &&
+                !showAbout)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Icon(
+                      Icons.search_off_rounded,
+                      size: 48,
+                      color: scheme.onSurfaceVariant,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    Text(strings.noResults),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 18),
           ],
-          if (showData) ...<Widget>[
-            SectionHeader(
-              title: strings.data,
-              subtitle: strings.dataHint,
-              icon: Icons.storage_rounded,
-            ),
-            AppCard(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          strings.historyLimit,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 10),
-                        SettingsChoice<int>(
-                          values: const <int>[25, 50, 100, 200],
-                          selected: settings.historyLimit,
-                          labelOf: (value) => '$value',
-                          onSelected: (value) =>
-                              _update((s) => s.copyWith(historyLimit: value)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SettingsSwitchTile(
-                    icon: Icons.bookmark_add_outlined,
-                    title: strings.autoSaveHistory,
-                    value: settings.autoSaveHistory,
-                    onChanged: (value) =>
-                        _update((s) => s.copyWith(autoSaveHistory: value)),
-                  ),
-                  SettingsActionTile(
-                    icon: Icons.delete_sweep_outlined,
-                    title: strings.clearHistory,
-                    subtitle: strings.historyCount(history.length),
-                    onTap: history.isEmpty
-                        ? () {}
-                        : () => ref
-                              .read(calculationHistoryProvider.notifier)
-                              .clear(),
-                  ),
-                  const SoftDivider(indent: 12, endIndent: 12),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          strings.language,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 10),
-                        SettingsChoice<AppLocale>(
-                          values: AppLocale.values,
-                          selected: settings.locale,
-                          labelOf: (value) => switch (value) {
-                            AppLocale.system => strings.followSystem,
-                            AppLocale.english => 'English',
-                            AppLocale.simplifiedChinese => '简体中文',
-                          },
-                          onSelected: (value) =>
-                              _update((s) => s.copyWith(locale: value)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-          ],
-          if (showAbout) ...<Widget>[
-            SectionHeader(
-              title: strings.about,
-              icon: Icons.info_outline_rounded,
-            ),
-            AppCard(
-              padding: const EdgeInsets.all(8),
-              child: SettingsActionTile(
-                icon: Icons.calculate_outlined,
-                title: l10n.appTitle,
-                subtitle: l10n.aboutTagline,
-                onTap: () => context.go('/settings/about'),
-              ),
-            ),
-          ],
-          if (_query.isNotEmpty &&
-              !showAppearance &&
-              !showMotion &&
-              !showPlot &&
-              !showInput &&
-              !showData &&
-              !showAbout)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Icon(
-                    Icons.search_off_rounded,
-                    size: 48,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(strings.noResults),
-                ],
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -935,25 +970,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Future<void> _confirmReset(BuildContext context) async {
     final strings = _Strings(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.restart_alt_rounded),
-        title: Text(strings.resetAll),
-        content: Text(strings.resetConfirm),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(strings.resetAll),
-          ),
-        ],
-      ),
+    final confirmed = await confirmWorkbench(
+      context,
+      title: strings.resetAll,
+      message: strings.resetConfirm,
+      accept: strings.resetAll,
     );
-    if (confirmed ?? false) {
+    if (confirmed && mounted) {
       ref.read(appSettingsProvider.notifier).resetToDefaults();
       _search.clear();
       setState(() => _query = '');
@@ -1077,21 +1100,21 @@ class _PreviewCard extends StatelessWidget {
               runSpacing: 10,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
-                FilledButton.icon(
+                p.FilledButton.icon(
                   onPressed: () {},
                   icon: const Icon(Icons.show_chart_rounded),
                   label: Text(strings.sampleAction),
                 ),
-                OutlinedButton(
+                p.OutlinedButton(
                   onPressed: () {},
                   child: Text(strings.sampleSecondary),
                 ),
-                ChoiceChip(
-                  label: Text(strings.sampleChip),
+                p.Chip(
+                  label: strings.sampleChip,
                   selected: true,
-                  onSelected: (_) {},
+                  onPressed: () {},
                 ),
-                Switch.adaptive(value: true, onChanged: (_) {}),
+                p.Switch(value: true, onChanged: (_) {}),
               ],
             ),
             const SizedBox(height: 8),
@@ -1117,27 +1140,30 @@ class _ThemeModeToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = _Strings(context);
-    return SegmentedButton<AppThemeMode>(
-      showSelectedIcon: false,
-      segments: <ButtonSegment<AppThemeMode>>[
-        ButtonSegment<AppThemeMode>(
-          value: AppThemeMode.system,
-          icon: const Icon(Icons.brightness_auto_rounded),
-          tooltip: strings.followSystem,
-        ),
-        ButtonSegment<AppThemeMode>(
-          value: AppThemeMode.light,
-          icon: const Icon(Icons.light_mode_rounded),
-          tooltip: strings.light,
-        ),
-        ButtonSegment<AppThemeMode>(
-          value: AppThemeMode.dark,
-          icon: const Icon(Icons.dark_mode_rounded),
-          tooltip: strings.dark,
-        ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (value, icon, hint) in [
+          (
+            AppThemeMode.system,
+            Icons.brightness_auto_rounded,
+            strings.followSystem,
+          ),
+          (AppThemeMode.light, Icons.light_mode_rounded, strings.light),
+          (AppThemeMode.dark, Icons.dark_mode_rounded, strings.dark),
+        ])
+          p.IconButton(
+            style: p.ButtonStyle.from(
+              backgroundColor: value == mode
+                  ? p.ColorScheme.of(context).primaryContainer
+                  : null,
+            ),
+            isSelected: value == mode,
+            tooltip: hint,
+            icon: Icon(icon),
+            onPressed: () => onChanged(value),
+          ),
       ],
-      selected: <AppThemeMode>{mode},
-      onSelectionChanged: (selection) => onChanged(selection.first),
     );
   }
 }

@@ -57,6 +57,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --no-pub --platforms=android --org "$PROJECT_ORG" --project-name "$PROJECT_NAME" .
+      - name: Opt in the generated Flutter host to predictive back
+        run: python3 ../tool/prepare_flutter_android.py
       - name: Apply SuperCalculator Android icon
         shell: bash
         run: |

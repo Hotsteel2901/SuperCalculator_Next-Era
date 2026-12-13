@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../core/backend/providers.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/plot/plot_point.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class SignalsPage extends ConsumerStatefulWidget {
@@ -58,7 +60,7 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _expression,
                   decoration: InputDecoration(
                     labelText: nextEraText(context, 'Signal f(t)', '信号 f(t)'),
@@ -78,7 +80,7 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
                     _field(_samples, nextEraText(context, 'Samples', '采样数')),
                   ],
                 ),
-                FilledButton.icon(
+                p.FilledButton.icon(
                   onPressed: _busy ? null : _analyze,
                   icon: const Icon(Icons.waves),
                   label: Text(nextEraText(context, 'Analyze spectrum', '分析频谱')),
@@ -93,7 +95,7 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _kernel,
                   decoration: InputDecoration(
                     labelText: nextEraText(context, 'Kernel values', '卷积核'),
@@ -105,7 +107,7 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                OutlinedButton.icon(
+                p.OutlinedButton.icon(
                   onPressed: _busy ? null : _convolve,
                   icon: const Icon(Icons.filter_alt_outlined),
                   label: Text(
@@ -124,13 +126,13 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
           ),
           if (_busy) ...<Widget>[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(),
+            const p.LinearProgressIndicator(),
           ],
           if (_spectrum.isNotEmpty) ...<Widget>[
             const SizedBox(height: 16),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton.icon(
+              child: p.OutlinedButton.icon(
                 onPressed: _spectrumCsv == null
                     ? null
                     : () async {
@@ -177,7 +179,7 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
   }
 
   Widget _field(TextEditingController controller, String label) {
-    return TextField(
+    return WorkbenchField(
       controller: controller,
       decoration: InputDecoration(labelText: label),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),

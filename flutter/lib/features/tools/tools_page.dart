@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as p;
 
 import '../../core/compute/computation.dart';
 import '../../core/compute/expression_intelligence.dart';
 import '../../core/history/history_repository.dart';
+import '../../core/ui/expressive/expressive_widgets.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class ToolsPage extends ConsumerStatefulWidget {
@@ -198,7 +201,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _exactExpr,
                   onSubmitted: (_) => _evaluateExact(),
                   decoration: InputDecoration(
@@ -211,7 +214,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
-                FilledButton.icon(
+                p.FilledButton.icon(
                   onPressed: _evaluateExact,
                   icon: const Icon(Icons.calculate_rounded),
                   label: Text(nextEraText(context, 'Compute exact', '高精度计算')),
@@ -234,7 +237,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextField(
+                WorkbenchField(
                   controller: _baseInput,
                   onSubmitted: (_) => _convertBase(),
                   decoration: InputDecoration(
@@ -253,7 +256,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                       _baseTo,
                       nextEraText(context, 'To base', '目标进制（2-36）'),
                     ),
-                    FilledButton.icon(
+                    p.FilledButton.icon(
                       onPressed: _convertBase,
                       icon: const Icon(Icons.transform_rounded),
                       label: Text(nextEraText(context, 'Convert', '转换')),
@@ -278,15 +281,14 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
+                WorkbenchChoice<String>(
                   initialValue: _category,
                   decoration: InputDecoration(
                     labelText: nextEraText(context, 'Category', '物理量类别'),
                   ),
                   items: _units.keys
                       .map(
-                        (item) => DropdownMenuItem<String>(
+                        (item) => WorkbenchOption<String>(
                           value: item,
                           child: Text(
                             isZh ? (_categoryLabelsZh[item] ?? item) : item,
@@ -307,7 +309,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                 const SizedBox(height: 12),
                 FormRow(
                   children: <Widget>[
-                    TextField(
+                    WorkbenchField(
                       controller: _unitValue,
                       onSubmitted: (_) => _convertUnit(),
                       decoration: InputDecoration(
@@ -336,7 +338,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: FilledButton.icon(
+                      child: p.FilledButton.icon(
                         onPressed: _convertUnit,
                         icon: const Icon(Icons.swap_horiz_rounded),
                         label: Text(
@@ -345,7 +347,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    IconButton.outlined(
+                    p.IconButton(
                       tooltip: nextEraText(context, 'Swap units', '互换源与目标单位'),
                       onPressed: () {
                         setState(() {
@@ -383,7 +385,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
               runSpacing: 8,
               children: <Widget>[
                 for (final item in _constants)
-                  ActionChip(
+                  WorkbenchChip(
                     avatar: CircleAvatar(
                       child: Text(
                         item.symbol,
@@ -411,7 +413,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
   }
 
   Widget _baseField(TextEditingController controller, String label) {
-    return TextField(
+    return WorkbenchField(
       controller: controller,
       decoration: InputDecoration(labelText: label),
       keyboardType: TextInputType.number,
@@ -424,13 +426,12 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
     String label,
     ValueChanged<String> onChanged,
   ) {
-    return DropdownButtonFormField<String>(
-      isExpanded: true,
+    return WorkbenchChoice<String>(
       initialValue: value,
       decoration: InputDecoration(labelText: label),
       items: units
           .map(
-            (unit) => DropdownMenuItem<String>(value: unit, child: Text(unit)),
+            (unit) => WorkbenchOption<String>(value: unit, child: Text(unit)),
           )
           .toList(growable: false),
       onChanged: (next) {

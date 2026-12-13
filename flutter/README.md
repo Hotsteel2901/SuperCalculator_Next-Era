@@ -1,7 +1,8 @@
 # SuperCalculator - Next Era Flutter app
 
 This directory is the production UI migration source. It uses null-safe Flutter,
-Material 3 Expressive, Riverpod, go_router and a replaceable calculation backend.
+the [pinned Prism workbench](../docs/prism-workbench.md) over the existing
+Expressive/Monet tokens, Riverpod, go_router and a replaceable calculation backend.
 The legacy Python/Android/Web entry points remain beside it only for rollback and
 parity comparison; they are not the new primary UI.
 
@@ -34,3 +35,8 @@ done.
 Platform folders can be generated for a target release with
 `../tool/bootstrap_flutter_platforms.sh`. They are intentionally not required for
 Web CI and are not committed as proof of native packaging or signing.
+
+If you generate only the Android runner manually with `flutter create`, immediately
+run `python3 ../tool/prepare_flutter_android.py`. The all-platform bootstrap and
+Flutter Android build workflow both do this automatically. Use
+`flutter test test/prism_navigation_test.dart` for the navigation channel tests.
