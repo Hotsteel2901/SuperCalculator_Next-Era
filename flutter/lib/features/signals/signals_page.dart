@@ -1,3 +1,5 @@
+import '../../core/ui/dial.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,73 +47,63 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
   Widget build(BuildContext context) {
     return FeaturePageFrame(
       title: AppLocalizations.of(context).signals,
-      icon: Icons.graphic_eq,
-      subtitle: nextEraText(
-        context,
-        'Use a radix-2 FFT for fast spectrum inspection and dominant-frequency detection.',
-        '使用基 2 FFT 快速查看频谱并检测主频。',
-      ),
+      icon: Dial.graphicEq,
+      subtitle: AppLocalizations.of(context).uiUseARadix2FftForFast,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           FeatureCard(
-            title: nextEraText(context, 'Spectrum analyzer', '频谱分析器'),
-            icon: Icons.equalizer,
+            title: AppLocalizations.of(context).uiSpectrumAnalyzer,
+            icon: Dial.equalizer,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 WorkbenchField(
                   controller: _expression,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'Signal f(t)', '信号 f(t)'),
-                    helperText: nextEraText(
-                      context,
-                      'Use x as the time variable.',
-                      '使用 x 作为时间变量。',
-                    ),
+                    labelText: AppLocalizations.of(context).uiSignalFT,
+                    helperText: AppLocalizations.of(context)
+                        .uiUseXAsTheTimeVariable,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
                 FormRow(
                   children: <Widget>[
-                    _field(_start, nextEraText(context, 'Start', '起点')),
-                    _field(_end, nextEraText(context, 'End', '终点')),
-                    _field(_samples, nextEraText(context, 'Samples', '采样数')),
+                    _field(_start, AppLocalizations.of(context).uiStart),
+                    _field(_end, AppLocalizations.of(context).uiEnd),
+                    _field(_samples, AppLocalizations.of(context).uiSamples),
                   ],
                 ),
                 p.FilledButton.icon(
                   onPressed: _busy ? null : _analyze,
-                  icon: const Icon(Icons.waves),
-                  label: Text(nextEraText(context, 'Analyze spectrum', '分析频谱')),
+                  icon: const DialIcon(Dial.waves),
+                  label: Text(AppLocalizations.of(context).uiAnalyzeSpectrum),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 16),
           FeatureCard(
-            title: nextEraText(context, 'Discrete convolution', '离散卷积'),
-            icon: Icons.merge_type,
+            title: AppLocalizations.of(context).uiDiscreteConvolution,
+            icon: Dial.mergeType,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 WorkbenchField(
                   controller: _kernel,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'Kernel values', '卷积核'),
-                    helperText: nextEraText(
-                      context,
-                      'Comma or space separated.',
-                      '使用逗号或空格分隔。',
-                    ),
+                    labelText: AppLocalizations.of(context).uiKernelValues,
+                    helperText: AppLocalizations.of(context)
+                        .uiCommaOrSpaceSeparated,
                   ),
                 ),
                 const SizedBox(height: 12),
                 p.OutlinedButton.icon(
                   onPressed: _busy ? null : _convolve,
-                  icon: const Icon(Icons.filter_alt_outlined),
+                  icon: const DialIcon(Dial.filterAlt),
                   label: Text(
-                    nextEraText(context, 'Convolve sampled signal', '卷积采样信号'),
+                    AppLocalizations.of(context).uiConvolveSampledSignal,
                   ),
                 ),
               ],
@@ -120,8 +112,7 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
           const SizedBox(height: 16),
           ResultCard(
             value:
-                _result ??
-                nextEraText(context, 'No spectrum computed yet.', '尚未计算频谱。'),
+                _result ?? AppLocalizations.of(context).uiNoSpectrumComputedYet,
             error: _error,
           ),
           if (_busy) ...<Widget>[
@@ -143,29 +134,24 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                nextEraText(context, 'CSV copied.', 'CSV 已复制。'),
+                                AppLocalizations.of(context).uiCsvCopied,
                               ),
                             ),
                           );
                         }
                       },
-                icon: const Icon(Icons.copy_outlined),
-                label: Text(
-                  nextEraText(context, 'Copy spectrum CSV', '复制频谱 CSV'),
-                ),
+                icon: const DialIcon(Dial.copy),
+                label: Text(AppLocalizations.of(context).uiCopySpectrumCsv),
               ),
             ),
             const SizedBox(height: 8),
             FeatureCard(
-              title: nextEraText(context, 'Amplitude spectrum', '幅度频谱'),
-              icon: Icons.show_chart,
+              title: AppLocalizations.of(context).uiAmplitudeSpectrum,
+              icon: Dial.showChart,
               child: ExpandableChart(
-                title: nextEraText(context, 'Amplitude spectrum', '幅度频谱'),
-                semanticsLabel: nextEraText(
-                  context,
-                  'Amplitude spectrum with ${_spectrum.length} frequency bins.',
-                  '包含 ${_spectrum.length} 个频率 bin 的幅度频谱。',
-                ),
+                title: AppLocalizations.of(context).uiAmplitudeSpectrum,
+                semanticsLabel: AppLocalizations.of(context)
+                    .spectrumBins(_spectrum.length),
                 painter: LineSeriesPainter(
                   series: <List<PlotPoint>>[_spectrum],
                   scheme: Theme.of(context).colorScheme,
@@ -194,11 +180,7 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
         .toList();
     if (kernel.any((value) => value == null)) {
       setState(
-        () => _error = nextEraText(
-          context,
-          'Kernel values must be numeric.',
-          '卷积核必须是数字。',
-        ),
+        () => _error = AppLocalizations.of(context).uiKernelValuesMustBeNumeric,
       );
       return;
     }
@@ -213,11 +195,9 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
         !end.isFinite ||
         end <= start) {
       setState(
-        () => _error = nextEraText(
-          context,
-          'Enter a valid signal interval first.',
-          '请先输入有效信号区间。',
-        ),
+        () =>
+            _error = AppLocalizations.of(context)
+                .uiEnterAValidSignalIntervalFirst,
       );
       return;
     }
@@ -250,11 +230,8 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
           .take(8)
           .map((value) => value.toStringAsPrecision(8))
           .join(', ');
-      final convolutionText = nextEraText(
-        context,
-        'Convolution length: ${result.length}\nFirst values: $preview',
-        '卷积长度：${result.length}\n前八项：$preview',
-      );
+      final convolutionText = AppLocalizations.of(context)
+          .convolutionLength(result.length, preview);
       setState(() {
         _busy = false;
         _result = convolutionText;
@@ -288,11 +265,8 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
         !end.isFinite ||
         end <= start) {
       setState(() {
-        _error = nextEraText(
-          context,
-          'Enter a valid interval and sample count.',
-          '请输入有效区间和采样数。',
-        );
+        _error = AppLocalizations.of(context)
+            .uiEnterAValidIntervalAndSampleCount;
       });
       return;
     }
@@ -334,10 +308,8 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
       }
       final spectrumResult = dominant < 0
           ? null
-          : nextEraText(
-              context,
-              'Dominant frequency: ${spectrum.frequencies[dominant].toStringAsPrecision(8)} Hz',
-              '主频：${spectrum.frequencies[dominant].toStringAsPrecision(8)} Hz',
+          : AppLocalizations.of(context).frequencyResult(
+              spectrum.frequencies[dominant].toStringAsPrecision(8),
             );
       setState(() {
         _busy = false;
@@ -345,11 +317,7 @@ class _SignalsPageState extends ConsumerState<SignalsPage> {
         _spectrum = points;
         _result = spectrumResult;
         _error = points.isEmpty
-            ? nextEraText(
-                context,
-                'The signal could not be evaluated.',
-                '无法计算该信号。',
-              )
+            ? AppLocalizations.of(context).uiTheSignalCouldNotBeEvaluated
             : null;
       });
       if (spectrumResult != null) {

@@ -1,3 +1,5 @@
+import 'dial.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -226,7 +228,7 @@ class _WorkbenchChoiceState<T extends Object>
                           onPressed: () => Navigator.maybePop(dialog),
                           tooltip: MaterialLocalizations.of(dialog)
                               .closeButtonTooltip,
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const DialIcon(Dial.close),
                         ),
                       ],
                     ),
@@ -276,8 +278,8 @@ class _WorkbenchChoiceState<T extends Object>
                                             minHeight: 50,
                                             title: option.child,
                                             trailing: selected
-                                                ? Icon(
-                                                    Icons.check_rounded,
+                                                ? DialIcon(
+                                                    Dial.check,
                                                     color: colors
                                                         .onSecondaryContainer,
                                                   )
@@ -347,7 +349,7 @@ class _WorkbenchChoiceState<T extends Object>
             overflow: TextOverflow.ellipsis,
             child: selection?.child ?? Text(widget.initialValue.toString()),
           ),
-          trailing: const Icon(Icons.unfold_more_rounded, size: 20),
+          trailing: const DialIcon(Dial.unfoldMore, size: 20),
         ),
       ),
     );

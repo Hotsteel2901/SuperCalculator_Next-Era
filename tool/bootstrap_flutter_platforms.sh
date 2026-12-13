@@ -24,4 +24,11 @@ flutter create \
 python3 "${ROOT_DIR}/tool/prepare_flutter_android.py"
 python3 "${ROOT_DIR}/tool/apply_launch_art.py"
 
+# Match the packaged runners, not the framework's generic art.
+cp "${ROOT_DIR}/SuperCalculator.ico" "${FLUTTER_DIR}/windows/runner/resources/app_icon.ico"
+for target in ios macos; do
+  cp -R "${FLUTTER_DIR}/assets/branding/$target/AppIcon.appiconset/." \
+    "${FLUTTER_DIR}/$target/Runner/Assets.xcassets/AppIcon.appiconset/"
+done
+
 printf '\nPlatform folders generated. Review the diff before committing.\n'

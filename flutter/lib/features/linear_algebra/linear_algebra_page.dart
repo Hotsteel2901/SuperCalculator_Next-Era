@@ -1,3 +1,6 @@
+import '../../l10n/math_strings.dart';
+import '../../core/ui/dial.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -44,30 +47,27 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
   @override
   Widget build(BuildContext context) {
     final operations = <String, String>{
-      'determinant': nextEraText(context, 'Determinant A', 'det(A)'),
-      'inverse': nextEraText(context, 'Inverse A', 'A 的逆矩阵'),
-      'transpose': nextEraText(context, 'Transpose A', 'A 的转置'),
-      'add': nextEraText(context, 'A + B', 'A + B'),
-      'subtract': nextEraText(context, 'A − B', 'A − B'),
-      'multiply': nextEraText(context, 'A × B', 'A × B'),
-      'rref': nextEraText(context, 'RREF A', 'A 的最简阶梯形'),
-      'rank': nextEraText(context, 'Rank A', 'A 的秩'),
-      'eigenvalues': nextEraText(context, 'Eigenvalues A (2×2)', 'A 的特征值（2×2）'),
+      'determinant': AppLocalizations.of(context).uiDeterminantA,
+      'inverse': AppLocalizations.of(context).uiInverseA,
+      'transpose': AppLocalizations.of(context).uiTransposeA,
+      'add': AppLocalizations.of(context).uiAB,
+      'subtract': AppLocalizations.of(context).uiAB1,
+      'multiply': AppLocalizations.of(context).uiAB2,
+      'rref': AppLocalizations.of(context).uiRrefA,
+      'rank': AppLocalizations.of(context).uiRankA,
+      'eigenvalues': AppLocalizations.of(context).uiEigenvaluesA22,
     };
     return FeaturePageFrame(
       title: AppLocalizations.of(context).linearAlgebra,
-      icon: Icons.grid_4x4,
-      subtitle: nextEraText(
-        context,
-        'Dense matrix operations with pivoting and dimension checks.',
-        '支持主元选取和维度检查的稠密矩阵运算。',
-      ),
+      icon: Dial.grid4x4,
+      subtitle: AppLocalizations.of(context)
+          .uiDenseMatrixOperationsWithPivotingAndDimension,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           FeatureCard(
-            title: nextEraText(context, 'Matrix workspace', '矩阵工作区'),
-            icon: Icons.table_view,
+            title: AppLocalizations.of(context).uiMatrixWorkspace,
+            icon: Dial.tableView,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -76,12 +76,9 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                   minLines: 2,
                   maxLines: 5,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'Matrix A', '矩阵 A'),
-                    helperText: nextEraText(
-                      context,
-                      'Rows use ; and cells use commas: 1,2;3,4',
-                      '使用 ; 分隔行、逗号分隔元素：1,2;3,4',
-                    ),
+                    labelText: AppLocalizations.of(context).uiMatrixA,
+                    helperText: AppLocalizations.of(context)
+                        .uiRowsUseAndCellsUseCommas1,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
@@ -91,7 +88,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                   minLines: 2,
                   maxLines: 5,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'Matrix B', '矩阵 B'),
+                    labelText: AppLocalizations.of(context).uiMatrixB,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
@@ -101,7 +98,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                     WorkbenchChoice<String>(
                       initialValue: _operation,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Operation', '运算'),
+                        labelText: AppLocalizations.of(context).uiOperation,
                       ),
                       items: operations.entries
                           .map(
@@ -119,8 +116,8 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                     ),
                     p.FilledButton.icon(
                       onPressed: _busy ? null : _calculate,
-                      icon: const Icon(Icons.play_arrow),
-                      label: Text(nextEraText(context, 'Run', '执行')),
+                      icon: const DialIcon(Dial.playArrow),
+                      label: Text(AppLocalizations.of(context).uiRun),
                     ),
                   ],
                 ),
@@ -135,8 +132,8 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
           ],
           if (_result != null)
             FeatureCard(
-              title: nextEraText(context, 'Result', '结果'),
-              icon: Icons.functions,
+              title: AppLocalizations.of(context).result,
+              icon: Dial.functions,
               child: SelectableText(
                 _result!,
                 style: const TextStyle(fontFamily: 'monospace'),
@@ -144,33 +141,35 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
             ),
           const SizedBox(height: 16),
           FeatureCard(
-            title: nextEraText(context, 'Sparse matrix tools', '稀疏矩阵工具'),
-            icon: Icons.grain,
+            title: AppLocalizations.of(context).uiSparseMatrixTools,
+            icon: Dial.grain,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Text(
-                  nextEraText(
-                    context,
-                    'COO entries use row,column,value; separate entries with semicolons.',
-                    'COO 格式为 行,列,值；使用分号分隔条目。',
-                  ),
+                  AppLocalizations.of(context)
+                      .uiCooEntriesUseRowColumnValueSeparate,
                 ),
                 const SizedBox(height: 12),
                 FormRow(
                   children: <Widget>[
-                    _field(_sparseRows, 'Rows', '行数'),
-                    _field(_sparseColumns, 'Columns', '列数'),
+                    _field(_sparseRows, AppLocalizations.of(context).inputRows),
+                    _field(
+                      _sparseColumns,
+                      AppLocalizations.of(context).inputColumns,
+                    ),
                     WorkbenchChoice<String>(
                       initialValue: _sparseOperation,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Operation', '运算'),
+                        labelText: AppLocalizations.of(context).uiOperation,
                       ),
                       items: <String>['spmv', 'conjugate-gradient']
                           .map(
                             (value) => WorkbenchOption<String>(
                               value: value,
-                              child: Text(value),
+                              child: Text(
+                                AppLocalizations.of(context).mathTerm(value),
+                              ),
                             ),
                           )
                           .toList(growable: false),
@@ -183,19 +182,25 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
                 WorkbenchField(
                   controller: _sparseEntries,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'COO entries', 'COO 条目'),
+                    labelText: AppLocalizations.of(context).uiCooEntries,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
                 FormRow(
                   children: <Widget>[
-                    _field(_sparseVector, 'Vector b', '向量 b'),
-                    _field(_sparseInitial, 'Initial x', '初始 x'),
+                    _field(
+                      _sparseVector,
+                      AppLocalizations.of(context).inputVectorB,
+                    ),
+                    _field(
+                      _sparseInitial,
+                      AppLocalizations.of(context).inputInitialX,
+                    ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : _calculateSparse,
-                      icon: const Icon(Icons.functions),
-                      label: Text(nextEraText(context, 'Run sparse', '执行稀疏运算')),
+                      icon: const DialIcon(Dial.functions),
+                      label: Text(AppLocalizations.of(context).uiRunSparse),
                     ),
                   ],
                 ),
@@ -207,10 +212,10 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
     );
   }
 
-  Widget _field(TextEditingController controller, String en, String zh) {
+  Widget _field(TextEditingController controller, String label) {
     return WorkbenchField(
       controller: controller,
-      decoration: InputDecoration(labelText: nextEraText(context, en, zh)),
+      decoration: InputDecoration(labelText: label),
       keyboardType: const TextInputType.numberWithOptions(signed: true),
     );
   }
@@ -246,11 +251,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
         _busy = false;
         _result = sparseResult;
         _error = values == null
-            ? nextEraText(
-                context,
-                'Conjugate gradient did not converge.',
-                '共轭梯度未收敛。',
-              )
+            ? AppLocalizations.of(context).uiConjugateGradientDidNotConverge
             : null;
       });
       if (sparseResult != null) {
@@ -269,9 +270,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
       });
     } catch (_) {
       if (!mounted) return;
-      _showSparseError(
-        nextEraText(context, 'Sparse operation failed.', '稀疏运算失败。'),
-      );
+      _showSparseError(AppLocalizations.of(context).uiSparseOperationFailed);
     }
   }
 
@@ -345,11 +344,7 @@ class _LinearAlgebraPageState extends ConsumerState<LinearAlgebraPage> {
       }
       setState(() {
         _busy = false;
-        _error = nextEraText(
-          context,
-          'The matrix operation failed.',
-          '矩阵运算失败。',
-        );
+        _error = AppLocalizations.of(context).uiTheMatrixOperationFailed;
       });
     }
   }

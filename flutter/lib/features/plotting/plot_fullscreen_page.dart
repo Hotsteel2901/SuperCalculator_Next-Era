@@ -1,3 +1,7 @@
+import '../../l10n/math_strings.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../core/ui/dial.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -8,7 +12,6 @@ import '../../core/plot/plot_viewport.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/settings_labels.dart';
 import '../../core/ui/expressive/expressive_widgets.dart';
-import '../../core/ui/feature_widgets.dart';
 import 'calculator_controller.dart';
 import 'plot_surface.dart';
 
@@ -55,35 +58,46 @@ class _PlotFullscreenPageState extends ConsumerState<PlotFullscreenPage> {
     return Scaffold(
       backgroundColor: scheme.surface,
       appBar: AppBar(
-        title: Text(nextEraText(context, 'Full-screen plot', '全屏绘图')),
+        automaticallyImplyLeading: false,
+        leadingWidth: 48,
+        leading: p.IconButton(
+          icon: const DialIcon(Dial.arrowBack),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        titleSpacing: 4,
+        title: Semantics(
+          container: true,
+          header: true,
+          label: AppLocalizations.of(context).uiFullScreenPlot,
+          excludeSemantics: true,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(AppLocalizations.of(context).uiFullScreenPlot),
+          ),
+        ),
         actions: <Widget>[
-          AppTooltip(
-            message: nextEraText(
-              context,
-              _showDetails ? 'Hide details' : 'Show details',
-              _showDetails ? '隐藏信息' : '显示信息',
-            ),
-            child: p.IconButton(
-              onPressed: () => setState(() => _showDetails = !_showDetails),
-              icon: Icon(
-                _showDetails ? Icons.info_outline_rounded : Icons.info_rounded,
-              ),
-            ),
+          p.IconButton(
+            tooltip: _showDetails
+                ? AppLocalizations.of(context).hideDetails
+                : AppLocalizations.of(context).showDetails,
+            onPressed: () => setState(() => _showDetails = !_showDetails),
+            icon: DialIcon(_showDetails ? Dial.layers : Dial.info),
           ),
           p.IconButton(
-            tooltip: nextEraText(context, 'Zoom out', '缩小'),
+            tooltip: AppLocalizations.of(context).uiZoomOut,
             onPressed: () => _viewKey.currentState?.zoomBy(1 / 1.25),
-            icon: const Icon(Icons.remove_rounded),
+            icon: const DialIcon(Dial.remove),
           ),
           p.IconButton(
-            tooltip: nextEraText(context, 'Zoom in', '放大'),
+            tooltip: AppLocalizations.of(context).uiZoomIn,
             onPressed: () => _viewKey.currentState?.zoomBy(1.25),
-            icon: const Icon(Icons.add_rounded),
+            icon: const DialIcon(Dial.add),
           ),
           p.IconButton(
-            tooltip: nextEraText(context, 'Reset view', '重置视图'),
+            tooltip: AppLocalizations.of(context).uiResetView,
             onPressed: () => _viewKey.currentState?.resetView(),
-            icon: const Icon(Icons.center_focus_strong_rounded),
+            icon: const DialIcon(Dial.centerFocusStrong),
           ),
         ],
       ),
@@ -111,33 +125,27 @@ class _PlotFullscreenPageState extends ConsumerState<PlotFullscreenPage> {
                   alignment: WrapAlignment.center,
                   children: <Widget>[
                     StatusPill(
-                      icon: Icons.functions_rounded,
-                      label: state.mode,
+                      icon: Dial.functions,
+                      label: AppLocalizations.of(context).mathTerm(state.mode),
                     ),
                     StatusPill(
-                      icon: Icons.timeline_rounded,
+                      icon: Dial.timeline,
                       label: state.contours.isNotEmpty
-                          ? '${state.contours.length} ${nextEraText(context, 'levels', '条等值线')}'
-                          : nextEraText(
-                              context,
-                              '${state.sampleCount} samples',
-                              '${state.sampleCount} 采样点',
-                            ),
+                          ? '${state.contours.length} ${AppLocalizations.of(context).uiLevels}'
+                          : AppLocalizations.of(context)
+                                .plotSampleLabel(state.sampleCount),
                     ),
                     StatusPill(
-                      icon: Icons.texture_rounded,
-                      label: nextEraText(
-                        context,
-                        '${plotResolutionLabel(context, settings.plotResolution)} · '
-                            '${meshDensityLabel(context, settings.meshDensity)} mesh',
-                        '${plotResolutionLabel(context, settings.plotResolution)} · '
-                            '${meshDensityLabel(context, settings.meshDensity)}网格',
+                      icon: Dial.texture,
+                      label: AppLocalizations.of(context).plotMesh(
+                        plotResolutionLabel(context, settings.plotResolution),
+                        meshDensityLabel(context, settings.meshDensity),
                       ),
                     ),
                     StatusPill(
-                      icon: Icons.place_rounded,
+                      icon: Dial.place,
                       label:
-                          '${nextEraText(context, 'Markers', '标记')}: '
+                          '${AppLocalizations.of(context).uiMarkers}: '
                           '${state.markedPoints.length}',
                     ),
                   ],

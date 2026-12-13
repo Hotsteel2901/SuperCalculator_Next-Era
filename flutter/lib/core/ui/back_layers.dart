@@ -1,3 +1,5 @@
+import '../../l10n/generated/app_localizations.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -318,15 +320,13 @@ class _DraftBoundaryState extends State<DraftBoundary> {
       return;
     }
     _asking = true;
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final labels = AppLocalizations.of(context);
     final discard = await confirmWorkbench(
       context,
-      title: zh ? '放弃本页输入？' : 'Discard these inputs?',
-      message: zh
-          ? '返回后，本页修改的数值将不再保留。'
-          : 'The values edited on this page will be lost.',
-      accept: zh ? '放弃' : 'Discard',
-      cancel: zh ? '继续编辑' : 'Keep editing',
+      title: labels.menuInterrupt,
+      message: labels.menuInterruptDetail,
+      accept: labels.menuDrop,
+      cancel: labels.menuKeep,
     );
     if (!mounted) return;
     _asking = false;

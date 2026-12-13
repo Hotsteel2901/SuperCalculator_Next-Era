@@ -1,3 +1,7 @@
+import '../../core/ui/repair_strip.dart';
+import '../../l10n/math_strings.dart';
+import '../../core/ui/dial.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -156,16 +160,16 @@ const _plotModes = <String>[
   'vector',
 ];
 
-IconData _modeIcon(String mode) => switch (mode) {
-  'function' => Icons.timeline_rounded,
-  'multi' => Icons.multiline_chart_rounded,
-  'parametric' => Icons.animation_rounded,
-  'polar' => Icons.radar_rounded,
-  'implicit' => Icons.gesture_rounded,
-  'surface' => Icons.terrain_rounded,
-  'contour' => Icons.layers_rounded,
-  'direction' => Icons.linear_scale_rounded,
-  _ => Icons.explore_rounded,
+DialSymbol _modeIcon(String mode) => switch (mode) {
+  'function' => Dial.timeline,
+  'multi' => Dial.multilineChart,
+  'parametric' => Dial.animation,
+  'polar' => Dial.radar,
+  'implicit' => Dial.gesture,
+  'surface' => Dial.terrain,
+  'contour' => Dial.layers,
+  'direction' => Dial.linearScale,
+  _ => Dial.explore,
 };
 
 class PlotPage extends ConsumerStatefulWidget {
@@ -307,14 +311,11 @@ class _PlotPageState extends ConsumerState<PlotPage> {
     if (settings.confirmReset && current.hasCurve) {
       final confirmed = await confirmWorkbench(
         context,
-        title: nextEraText(context, 'Clear the plot?', '清空绘图？'),
-        message: nextEraText(
-          context,
-          'The current expression, curves and markers will be reset.',
-          '当前的表达式、曲线与标记都会被重置。',
-        ),
-        accept: nextEraText(context, 'Reset', '重置'),
-        cancel: nextEraText(context, 'Keep', '保留'),
+        title: AppLocalizations.of(context).uiClearThePlot,
+        message: AppLocalizations.of(context)
+            .uiTheCurrentExpressionCurvesAndMarkersWill,
+        accept: AppLocalizations.of(context).uiReset,
+        cancel: AppLocalizations.of(context).uiKeep,
       );
       if (!confirmed || !mounted) return;
     }
@@ -440,13 +441,13 @@ class _PlotPageState extends ConsumerState<PlotPage> {
 
   String _expressionLabel(BuildContext context, String mode) {
     return switch (mode) {
-      'parametric' => nextEraText(context, 'x(t)', 'x(t)'),
-      'polar' => nextEraText(context, 'r(t)', 'r(t)'),
+      'parametric' => AppLocalizations.of(context).uiXT,
+      'polar' => AppLocalizations.of(context).uiRT,
       'implicit' ||
       'surface' ||
       'contour' ||
-      'direction' => nextEraText(context, 'f(x, y)', 'f(x, y)'),
-      'vector' => nextEraText(context, 'P(x, y)', 'P(x, y)'),
+      'direction' => AppLocalizations.of(context).uiFXY1,
+      'vector' => AppLocalizations.of(context).uiPXY,
       _ => AppLocalizations.of(context).expression,
     };
   }
@@ -514,8 +515,8 @@ class _PlotPageState extends ConsumerState<PlotPage> {
         ),
         SizedBox(height: tokens.cardGap),
         FeatureCard(
-          title: nextEraText(context, 'Expression', '表达式'),
-          icon: Icons.functions_rounded,
+          title: AppLocalizations.of(context).expression,
+          icon: Dial.functions,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -586,10 +587,10 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                     onChanged: (_) {},
                     onSubmit: () => _addCurve(controller),
                   ),
-                  trailing: p.IconButton.filled(
-                    tooltip: nextEraText(context, 'Add curve', '添加曲线'),
+                  trailing: DialAction(
+                    tooltip: AppLocalizations.of(context).uiAddCurve,
                     onPressed: () => _addCurve(controller),
-                    icon: const Icon(Icons.add_rounded),
+                    icon: Dial.add,
                   ),
                 ),
               ],
@@ -599,7 +600,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                 _ExpressionField(
                   controller: _secondaryController,
                   hint: 'sin(x)',
-                  label: nextEraText(context, 'y(t)', 'y(t)'),
+                  label: AppLocalizations.of(context).uiYT,
                   onChanged: controller.setSecondaryExpression,
                   onSubmitted: controller.evaluate,
                   onQuickInput: () => _openQuickInput(
@@ -612,7 +613,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
               if (parameterNames.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 14),
                 SectionHeader(
-                  title: nextEraText(context, 'Free parameters', '自由参数'),
+                  title: AppLocalizations.of(context).uiFreeParameters,
                   padding: EdgeInsets.zero,
                 ),
                 const SizedBox(height: 8),
@@ -651,7 +652,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                 FormRow(
                   children: <Widget>[
                     LabeledField(
-                      label: nextEraText(context, 'Parameter start', '参数起点'),
+                      label: AppLocalizations.of(context).uiParameterStart,
                       child: WorkbenchField(
                         controller: _parameterStartController,
                         onChanged: (_) => _updateParameterRange(controller),
@@ -663,7 +664,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                       ),
                     ),
                     LabeledField(
-                      label: nextEraText(context, 'Parameter end', '参数终点'),
+                      label: AppLocalizations.of(context).uiParameterEnd,
                       child: WorkbenchField(
                         controller: _parameterEndController,
                         onChanged: (_) => _updateParameterRange(controller),
@@ -705,7 +706,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                               dimension: 18,
                               child: p.ActivityIndicator(size: 18),
                             )
-                          : const Icon(Icons.auto_graph_rounded),
+                          : const DialIcon(Dial.autoGraph),
                       label: Text(l10n.evaluate),
                     ),
                   ),
@@ -713,7 +714,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                   p.IconButton(
                     tooltip: l10n.clear,
                     onPressed: () => _clearForm(controller),
-                    icon: const Icon(Icons.restart_alt_rounded),
+                    icon: const DialIcon(Dial.restartAlt),
                   ),
                 ],
               ),
@@ -723,7 +724,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
         SizedBox(height: tokens.cardGap),
         FeatureCard(
           title: l10n.plotPreview,
-          icon: Icons.show_chart_rounded,
+          icon: Dial.showChart,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -751,91 +752,89 @@ class _PlotPageState extends ConsumerState<PlotPage> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   StatusPill(
-                    icon: Icons.timeline_rounded,
+                    icon: Dial.timeline,
                     label: state.contours.isNotEmpty
-                        ? '${state.contours.length} ${nextEraText(context, 'levels', '条等值线')}'
+                        ? '${state.contours.length} ${AppLocalizations.of(context).uiLevels}'
                         : l10n.plotPoints(totalCount),
                   ),
                   if (state.sampleBudget > 0)
                     StatusPill(
-                      icon: Icons.speed_rounded,
-                      label: nextEraText(
+                      icon: Dial.speed,
+                      label: AppLocalizations.of(
                         context,
-                        '${state.sampleCount}/${state.sampleBudget} samples',
-                        '${state.sampleCount}/${state.sampleBudget} 采样点',
-                      ),
+                      ).fractionCounter(state.sampleCount, state.sampleBudget),
                     ),
                   if (state.intersectionPoints.isNotEmpty)
                     StatusPill(
-                      icon: Icons.radar_rounded,
+                      icon: Dial.radar,
                       label:
-                          '${nextEraText(context, 'Intersections', '交点')}: '
+                          '${AppLocalizations.of(context).uiIntersections1}: '
                           '${state.intersectionPoints.length}',
                     ),
-                  AppTooltip(
-                    message: nextEraText(context, 'Zoom out', '缩小'),
-                    child: p.IconButton.filled(
-                      onPressed: () =>
-                          _plotViewKey.currentState?.zoomBy(1 / 1.25),
-                      icon: const Icon(Icons.remove_rounded),
-                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  DialAction(
+                    key: const ValueKey('plot-zoom-out'),
+                    tooltip: AppLocalizations.of(context).uiZoomOut,
+                    onPressed: () =>
+                        _plotViewKey.currentState?.zoomBy(1 / 1.25),
+                    icon: Dial.remove,
                   ),
-                  AppTooltip(
-                    message: nextEraText(context, 'Zoom in', '放大'),
-                    child: p.IconButton.filled(
-                      onPressed: () => _plotViewKey.currentState?.zoomBy(1.25),
-                      icon: const Icon(Icons.add_rounded),
-                    ),
+                  DialAction(
+                    key: const ValueKey('plot-zoom-in'),
+                    tooltip: AppLocalizations.of(context).uiZoomIn,
+                    onPressed: () => _plotViewKey.currentState?.zoomBy(1.25),
+                    icon: Dial.add,
                   ),
-                  AppTooltip(
-                    message: nextEraText(context, 'Fit to curve', '适配曲线'),
-                    child: p.IconButton.filled(
-                      onPressed: () {
-                        final fit = state.suggestedViewport;
-                        if (fit != null) {
-                          _plotViewKey.currentState?.setViewport(fit);
-                        } else {
-                          _resetPlotView();
-                        }
-                      },
-                      icon: const Icon(Icons.fit_screen_rounded),
-                    ),
+                  DialAction(
+                    key: const ValueKey('plot-fit'),
+                    tooltip: AppLocalizations.of(context).uiFitToCurve,
+                    onPressed: () {
+                      final fit = state.suggestedViewport;
+                      if (fit != null) {
+                        _plotViewKey.currentState?.setViewport(fit);
+                      } else {
+                        _resetPlotView();
+                      }
+                    },
+                    icon: Dial.fitScreen,
                   ),
-                  AppTooltip(
-                    message: nextEraText(context, 'Reset view', '重置视图'),
-                    child: p.IconButton.filled(
-                      onPressed: _resetPlotView,
-                      icon: const Icon(Icons.center_focus_strong_rounded),
-                    ),
+                  DialAction(
+                    key: const ValueKey('plot-reset'),
+                    tooltip: AppLocalizations.of(context).uiResetView,
+                    onPressed: _resetPlotView,
+                    icon: Dial.centerFocusStrong,
                   ),
                   p.FilledButton.icon(
                     key: const ValueKey('plot-fullscreen'),
                     onPressed: _openFullscreenPlot,
-                    icon: const Icon(Icons.fullscreen_rounded),
-                    label: Text(nextEraText(context, 'Full screen', '全屏')),
+                    icon: const DialIcon(Dial.fullscreen),
+                    label: Text(AppLocalizations.of(context).uiFullScreen),
                   ),
                   if (state.mode == 'multi')
                     p.TextButton.icon(
                       onPressed: state.isCalculating
                           ? null
                           : controller.findIntersections,
-                      icon: const Icon(Icons.radar_rounded),
+                      icon: const DialIcon(Dial.radar),
                       label: Text(
-                        nextEraText(context, 'Find intersections', '查找交点'),
+                        AppLocalizations.of(context).uiFindIntersections,
                       ),
                     ),
                 ],
               ),
               const SizedBox(height: 6),
               Text(
-                nextEraText(
-                  context,
-                  'Drag to pan, pinch or scroll to zoom. '
-                      '${settings.tapToMark ? 'Tap to add a marker; long press to remove one. ' : ''}'
-                      'The curve is re-sampled for the visible range when auto-resampling is on.',
-                  '拖动画布平移，双指缩放或滚动滚轮缩放。'
-                      '${settings.tapToMark ? '点击添加标记，长按删除最近的标记。' : ''}'
-                      '开启“平移重采样”后，曲线会按可见范围重新采样。',
+                AppLocalizations.of(context).curveControl(
+                  settings.tapToMark
+                      ? AppLocalizations.of(context).markerControl
+                      : '',
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -868,8 +867,8 @@ class _PlotPageState extends ConsumerState<PlotPage> {
         SizedBox(height: tokens.cardGap),
         if (presets.isNotEmpty)
           FeatureCard(
-            title: nextEraText(context, 'Presets', '预设'),
-            icon: Icons.auto_awesome_rounded,
+            title: AppLocalizations.of(context).uiPresets,
+            icon: Dial.autoAwesome,
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -886,8 +885,8 @@ class _PlotPageState extends ConsumerState<PlotPage> {
         SizedBox(height: tokens.cardGap),
         if (state.markedPoints.isNotEmpty)
           FeatureCard(
-            title: nextEraText(context, 'Markers', '标记'),
-            icon: Icons.place_rounded,
+            title: AppLocalizations.of(context).uiMarkers,
+            icon: Dial.place,
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -946,12 +945,9 @@ class _PlotPageState extends ConsumerState<PlotPage> {
     final showDocked = _dockedQuickInputOpen && screen.width >= 960;
     final frame = FeaturePageFrame(
       title: l10n.plotting,
-      icon: Icons.insights_rounded,
-      subtitle: nextEraText(
-        context,
-        'Nine plot modes with adaptive sampling, smart auto-fix and unified touch/mouse/keyboard controls.',
-        '九种绘图模式，自适应采样、全能实时纠错与全端一致交互体验。',
-      ),
+      icon: Dial.insights,
+      subtitle: AppLocalizations.of(context)
+          .uiNinePlotModesWithAdaptiveSamplingSmart,
       child: body,
     );
     final page = InlineBack(
@@ -1021,15 +1017,15 @@ class _ModeStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = <String, String>{
-      'function': nextEraText(context, 'y = f(x)', 'y = f(x)'),
-      'multi': nextEraText(context, 'Multi-curve', '多曲线'),
-      'parametric': nextEraText(context, 'Parametric', '参数曲线'),
-      'polar': nextEraText(context, 'Polar', '极坐标'),
-      'implicit': nextEraText(context, 'Implicit', '隐式曲线'),
-      'surface': nextEraText(context, '3D surface', '三维曲面'),
-      'contour': nextEraText(context, 'Contour', '等高线'),
-      'direction': nextEraText(context, 'Direction field', '方向场'),
-      'vector': nextEraText(context, 'Vector field', '向量场'),
+      'function': AppLocalizations.of(context).uiYFX,
+      'multi': AppLocalizations.of(context).uiMultiCurve,
+      'parametric': AppLocalizations.of(context).uiParametric,
+      'polar': AppLocalizations.of(context).uiPolar,
+      'implicit': AppLocalizations.of(context).uiImplicit,
+      'surface': AppLocalizations.of(context).ui3dSurface,
+      'contour': AppLocalizations.of(context).uiContour,
+      'direction': AppLocalizations.of(context).uiDirectionField,
+      'vector': AppLocalizations.of(context).uiVectorField,
     };
     final chips = <Widget>[
       for (final value in _plotModes)
@@ -1042,7 +1038,7 @@ class _ModeStrip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(_modeIcon(value), size: 18),
+              DialIcon(_modeIcon(value), size: 18),
               const SizedBox(width: 8),
               Text(labels[value] ?? value),
             ],
@@ -1120,9 +1116,9 @@ class _ExpressionField extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             p.IconButton(
-              tooltip: nextEraText(context, 'Quick input', '快捷输入'),
+              tooltip: AppLocalizations.of(context).uiQuickInput,
               onPressed: onQuickInput,
-              icon: const Icon(Icons.dialpad_rounded),
+              icon: const DialIcon(Dial.dialpad),
             ),
             ?trailing,
           ],
@@ -1138,68 +1134,8 @@ String _formatResultWithExact(double value, int? precision) {
   return exact == null ? base : '$base   (≈ $exact)';
 }
 
-String _localizedPresetLabel(BuildContext context, String label) {
-  if (Localizations.localeOf(context).languageCode != 'zh') return label;
-  const map = <String, String>{
-    'damped sine': '阻尼正弦',
-    'factorial': '阶乘曲线',
-    '3D paraboloid': '三维抛物面',
-    '3D wave': '三维波面',
-    '3D radial wave': '三维径向涟漪',
-    'FFT two tones': '双频正弦合成',
-    'FFT mixed tones': '混合频率波形',
-    'Circle': '圆',
-    'Ellipse': '椭圆',
-    'Lissajous': '利萨茹曲线',
-    'Spiral': '阿基米德螺线',
-    'Cardioid': '心形线',
-    'Heart': '爱心曲线',
-    'Astroid': '星形线',
-    'Hypotrochoid': '内摆线',
-    'Butterfly seed': '蝴蝶曲线',
-    'Butterfly': '蝴蝶曲线',
-    'Rose': '玫瑰线',
-    'Rose 3': '三叶玫瑰线',
-    'Rose 4': '四叶玫瑰线',
-    'Clover': '四叶草线',
-    'Star': '星芒线',
-    'Archimedean spiral': '阿基米德螺线',
-    'Lemniscate': '伯努利双纽线',
-    'Limacon': '帕斯卡蜗线',
-    'Conchoid seed': '蚌线',
-    'Conchoid': '蚌线',
-    'Fermat spiral': '费马螺线',
-    'Hyperbola': '双曲线',
-    'Parabola': '抛物线',
-    'Saddle': '马鞍面',
-    'Folium seed': '笛卡尔叶形线',
-    'Folium': '笛卡尔叶形线',
-    'Paraboloid': '抛物面',
-    'Gaussian': '高斯曲面',
-    'Circle levels': '同心圆等高线',
-    'Peaks seed': '波峰波谷等高线',
-    'Peaks': '波峰波谷等高线',
-    'Exponential growth': '指数增长场',
-    'Logistic': '逻辑斯蒂增长',
-    'Damped oscillator': '阻尼振荡场',
-    'Lotka seed': '洛特卡相图',
-    'Slope field': '三角斜率场',
-    'Linear field': '线性斜率场',
-    'Cubic field': '三次斜率场',
-    'Van der Pol seed': '范德波尔振荡场',
-    'Rotation': '旋转向量场',
-    'Sink': '汇点向量场',
-    'Source': '源点向量场',
-    'Nonlinear swirl': '非线性涡旋场',
-    'x^2 (square)': 'x²（平方）',
-    'x^3 (cube)': 'x³（立方）',
-    'x! (factorial)': 'x!（阶乘）',
-    'floor(x) (staircase)': 'floor(x)（阶梯）',
-    'ceil(x) (staircase)': 'ceil(x)（上阶梯）',
-    'x mod 1 (sawtooth)': 'x mod 1（锯齿波）',
-  };
-  return map[label] ?? label;
-}
+String _localizedPresetLabel(BuildContext context, String label) =>
+    AppLocalizations.of(context).presetTitle(label);
 
 /// Real-time smart error correction & exact value preview strip directly
 /// beneath the expression field on PlotPage.
@@ -1224,6 +1160,16 @@ class _InlineDiagnosticsStrip extends StatelessWidget {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
+        if (mode != 'multi' && mode != 'implicit') {
+          final repair = inlineRepair(
+            context,
+            controller,
+            mode: mode,
+            sampleX: sampleX,
+            onChanged: onApplyFix,
+          );
+          if (repair != null) return repair;
+        }
         final analysis = ExpressionIntelligence.analyze(
           value.text,
           mode: mode,
@@ -1243,8 +1189,8 @@ class _InlineDiagnosticsStrip extends StatelessWidget {
               if (analysis.isValid && analysis.previewValue != null)
                 Text(
                   analysis.exactSymbolicPreview != null
-                      ? '${nextEraText(context, 'Live preview', '实时计算')}: ${formatNumber(analysis.previewValue!, precision: 10)} (≈ ${analysis.exactSymbolicPreview})'
-                      : '${nextEraText(context, 'Live preview', '实时计算')}: ${formatNumber(analysis.previewValue!, precision: 10)}',
+                      ? '${AppLocalizations.of(context).uiLivePreview}: ${formatNumber(analysis.previewValue!, precision: 10)} (≈ ${analysis.exactSymbolicPreview})'
+                      : '${AppLocalizations.of(context).uiLivePreview}: ${formatNumber(analysis.previewValue!, precision: 10)}',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     fontFamily: 'monospace',
                     color: scheme.primary,
@@ -1267,10 +1213,10 @@ class _InlineDiagnosticsStrip extends StatelessWidget {
                   children: <Widget>[
                     for (final fix in analysis.suggestions.take(3))
                       WorkbenchChip(
-                        avatar: Icon(
+                        avatar: DialIcon(
                           fix.fixedExpression.isNotEmpty
-                              ? Icons.auto_fix_high_rounded
-                              : Icons.warning_amber_rounded,
+                              ? Dial.autoFixHigh
+                              : Dial.warningAmber,
                           size: 15,
                           color: fix.severity == DiagnosticSeverity.error
                               ? scheme.onErrorContainer

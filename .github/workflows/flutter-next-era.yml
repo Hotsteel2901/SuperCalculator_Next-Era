@@ -156,7 +156,7 @@ jobs:
             echo "::error title=Flutter tests::$summary"
           fi
           exit "$status"
-      - run: flutter build web --release
+      - run: flutter build web --release --no-web-resources-cdn
 
   native:
     runs-on: ubuntu-latest
@@ -211,7 +211,7 @@ jobs:
           grep -q 'ios-unsigned' "$workflow"
           grep -q 'Apple signing/notarization' "$workflow"
           grep -q 'FLUTTER_VERSION:' "$workflow"
-          grep -q "APP_VERSION: '6.0.0'" "$workflow"
+          grep -q "APP_VERSION: '8.0.0'" "$workflow"
           grep -q 'publish-release:' "$workflow"
           test "$(grep -c 'actions/upload-artifact@v4' "$workflow")" -ge 6
           # Apple jobs must pull the redrawn Next Era icon sets from the Flutter

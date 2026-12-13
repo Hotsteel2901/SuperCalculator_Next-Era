@@ -212,8 +212,8 @@ class _BrandMark extends StatelessWidget {
         children: <Widget>[
           DecoratedBox(
             decoration: ShapeDecoration(
-              gradient: LinearGradient(
-                colors: <Color>[scheme.primary, scheme.tertiary],
+              gradient: const LinearGradient(
+                colors: <Color>[Color(0xff206551), Color(0xff08282e)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -229,9 +229,9 @@ class _BrandMark extends StatelessWidget {
             child: const SizedBox(width: 108, height: 108),
           ),
           CustomPaint(
-            size: const Size(56, 56),
+            size: const Size(108, 108),
             painter: _MarkPainter(
-              color: scheme.onPrimary,
+              color: const Color(0xffd4fce1),
               progress: progress,
               sheen: sheen,
               reduceMotion: reduceMotion,
@@ -243,8 +243,7 @@ class _BrandMark extends StatelessWidget {
   }
 }
 
-/// Draws a stylised keypad: a wide "display" bar and four rounded keys, with a
-/// sheen that sweeps once during launch.
+/// The same 48-unit radical and equality strokes as the app icon.
 class _MarkPainter extends CustomPainter {
   const _MarkPainter({
     required this.color,
@@ -260,58 +259,31 @@ class _MarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color.withValues(alpha: 0.92);
-    final soft = Paint()..color = color.withValues(alpha: 0.38);
-    final w = size.width;
-    final h = size.height;
-    final bar = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, w, h * 0.2),
-      Radius.circular(h * 0.09),
-    );
-    canvas.drawRRect(bar, soft);
-
-    const cols = 4;
-    final keySize = w / cols * 0.62;
-    final gap = (w - keySize * cols) / (cols + 1);
-    for (var row = 0; row < 2; row++) {
-      for (var col = 0; col < cols; col++) {
-        final reveal = reduceMotion
-            ? 1.0
-            : (progress * 2.4 - (row * cols + col) * 0.12).clamp(0.0, 1.0);
-        if (reveal <= 0) continue;
-        final left = gap + col * (keySize + gap);
-        final top = h * 0.36 + row * (keySize + gap);
-        final rect = Rect.fromLTWH(
-          left,
-          top,
-          keySize,
-          keySize * (0.5 + 0.5 * reveal),
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, Radius.circular(keySize * 0.3)),
-          paint,
-        );
-      }
-    }
-
-    if (!reduceMotion) {
-      final sweep = (sheen * 1.8 - 0.4).clamp(-0.2, 1.4);
-      final x = w * sweep;
-      final gradient = LinearGradient(
-        colors: <Color>[
-          color.withValues(alpha: 0),
-          color.withValues(alpha: 0.55),
-          color.withValues(alpha: 0),
-        ],
-      ).createShader(Rect.fromLTWH(x - w * 0.2, 0, w * 0.4, h));
-      canvas.save();
-      canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
-      canvas.drawRect(
-        Rect.fromLTWH(x - w * 0.2, 0, w * 0.4, h),
-        Paint()..shader = gradient,
-      );
-      canvas.restore();
-    }
+    canvas.save();
+    canvas.scale(size.width / 48, size.height / 48);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = color
+      ..strokeWidth = 4.7;
+    final radical = Path()
+      ..moveTo(8, 24)
+      ..lineTo(13, 24)
+      ..lineTo(18, 35)
+      ..lineTo(25, 12)
+      ..lineTo(39, 12);
+    final metric = radical.computeMetrics().first;
+    final t = reduceMotion ? 1.0 : progress.clamp(0.0, 1.0);
+    canvas.drawPath(metric.extractPath(0, metric.length * t), paint);
+    paint
+      ..color = const Color(0xffffca7c).withValues(
+        alpha: reduceMotion ? 1.0 : (.25 + .75 * sheen).clamp(0.0, 1.0),
+      )
+      ..strokeWidth = 4;
+    canvas.drawLine(const Offset(28, 23), Offset(28 + 11 * t, 23), paint);
+    canvas.drawLine(const Offset(25, 32), Offset(25 + 11 * t, 32), paint);
+    canvas.restore();
   }
 
   @override

@@ -1,3 +1,5 @@
+import '../../core/ui/dial.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -34,18 +36,15 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
     final statistics = _statistics;
     return FeaturePageFrame(
       title: AppLocalizations.of(context).statistics,
-      icon: Icons.bar_chart,
-      subtitle: nextEraText(
-        context,
-        'Descriptive statistics, quartiles and sample variance are computed without a UI-blocking dependency.',
-        '描述统计、四分位数和样本方差无需额外 UI 依赖即可计算。',
-      ),
+      icon: Dial.barChart,
+      subtitle: AppLocalizations.of(context)
+          .uiDescriptiveStatisticsQuartilesAndSampleVarianceAre,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           FeatureCard(
-            title: nextEraText(context, 'Data set', '数据集'),
-            icon: Icons.data_array,
+            title: AppLocalizations.of(context).uiDataSet,
+            icon: Dial.dataArray,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -54,21 +53,18 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
                   minLines: 3,
                   maxLines: 8,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'Numbers', '数字'),
-                    helperText: nextEraText(
-                      context,
-                      'Separate values with commas, spaces or new lines.',
-                      '使用逗号、空格或换行分隔数值。',
-                    ),
+                    labelText: AppLocalizations.of(context).assistNumeric,
+                    helperText: AppLocalizations.of(context)
+                        .uiSeparateValuesWithCommasSpacesOrNew,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
                 p.FilledButton.icon(
                   onPressed: _busy ? null : _calculate,
-                  icon: const Icon(Icons.calculate_outlined),
+                  icon: const DialIcon(Dial.calculate),
                   label: Text(
-                    nextEraText(context, 'Calculate statistics', '计算统计量'),
+                    AppLocalizations.of(context).uiCalculateStatistics,
                   ),
                 ),
               ],
@@ -84,8 +80,8 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
             FeatureCard(child: _table(context, statistics)),
             const SizedBox(height: 16),
             FeatureCard(
-              title: nextEraText(context, 'Histogram', '直方图'),
-              icon: Icons.stacked_bar_chart,
+              title: AppLocalizations.of(context).uiHistogram,
+              icon: Dial.stackedBarChart,
               child: _histogram(context),
             ),
           ],
@@ -116,11 +112,8 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
             ? _format(minimum)
             : '${_format(start)} – ${_format(end)}';
         return Semantics(
-          label: nextEraText(
-            context,
-            'Bin $label, ${counts[index]} values',
-            '区间 $label，${counts[index]} 个值',
-          ),
+          label: AppLocalizations.of(context)
+              .histogramCount(label, counts[index]),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
@@ -144,39 +137,42 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
 
   Widget _table(BuildContext context, CalcStatistics statistics) {
     final values = <List<String>>[
-      <String>[nextEraText(context, 'Count', '数量'), '${statistics.count}'],
-      <String>[nextEraText(context, 'Sum', '总和'), _format(statistics.sum)],
-      <String>[nextEraText(context, 'Mean', '平均值'), _format(statistics.mean)],
+      <String>[AppLocalizations.of(context).uiCount, '${statistics.count}'],
+      <String>[AppLocalizations.of(context).pocketSum, _format(statistics.sum)],
       <String>[
-        nextEraText(context, 'Median', '中位数'),
+        AppLocalizations.of(context).pocketMean,
+        _format(statistics.mean),
+      ],
+      <String>[
+        AppLocalizations.of(context).pocketMedian,
         _format(statistics.median),
       ],
       <String>[
-        nextEraText(context, 'Minimum / maximum', '最小值 / 最大值'),
+        AppLocalizations.of(context).uiMinimumMaximum,
         '${_format(statistics.minimum)} / ${_format(statistics.maximum)}',
       ],
-      <String>[nextEraText(context, 'Range', '极差'), _format(statistics.range)],
+      <String>[AppLocalizations.of(context).uiRange, _format(statistics.range)],
       <String>[
-        nextEraText(context, 'Variance', '方差'),
+        AppLocalizations.of(context).uiVariance,
         _format(statistics.variance),
       ],
       <String>[
-        nextEraText(context, 'Std. deviation', '标准差'),
+        AppLocalizations.of(context).uiStdDeviation,
         _format(statistics.standardDeviation),
       ],
       <String>[
-        nextEraText(context, 'Q1 / Q3 / IQR', 'Q1 / Q3 / IQR'),
+        AppLocalizations.of(context).uiQ1Q3Iqr,
         '${_format(statistics.q1)} / ${_format(statistics.q3)} / ${_format(statistics.iqr)}',
       ],
       <String>[
-        nextEraText(context, 'Mode', '众数'),
+        AppLocalizations.of(context).uiMode,
         statistics.mode == null ? '—' : _format(statistics.mode!),
       ],
     ];
     return DataTable(
       columns: <DataColumn>[
-        DataColumn(label: Text(nextEraText(context, 'Metric', '指标'))),
-        DataColumn(label: Text(nextEraText(context, 'Value', '数值'))),
+        DataColumn(label: Text(AppLocalizations.of(context).uiMetric)),
+        DataColumn(label: Text(AppLocalizations.of(context).uiValue)),
       ],
       rows: values
           .map(
@@ -199,11 +195,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
         .toList(growable: false);
     if (values.isEmpty) {
       setState(() {
-        _error = nextEraText(
-          context,
-          'No valid numbers were found.',
-          '没有找到有效数字。',
-        );
+        _error = AppLocalizations.of(context).uiNoValidNumbersWereFound;
         _statistics = null;
         _values = <double>[];
       });

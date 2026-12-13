@@ -1,3 +1,5 @@
+import '../../core/ui/dial.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -182,22 +184,15 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
 
     return FeaturePageFrame(
       title: AppLocalizations.of(context).tools,
-      icon: Icons.build_rounded,
-      subtitle: nextEraText(
-        context,
-        'High-precision arithmetic, base conversion, 13 physical unit categories and scientific constants.',
-        '高精度无误差算术、进制转换、13 类物理单位换算与常用物理数学常数库。',
-      ),
+      icon: Dial.build,
+      subtitle: AppLocalizations.of(context)
+          .uiHighPrecisionArithmeticBaseConversion13Physical,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           FeatureCard(
-            title: nextEraText(
-              context,
-              'High-precision exact calculator',
-              '高精度无误差计算（消除浮点误差）',
-            ),
-            icon: Icons.verified_rounded,
+            title: AppLocalizations.of(context).uiHighPrecisionExactCalculator,
+            icon: Dial.verified,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -205,24 +200,21 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                   controller: _exactExpr,
                   onSubmitted: (_) => _evaluateExact(),
                   decoration: InputDecoration(
-                    labelText: nextEraText(
-                      context,
-                      'Decimal or scientific expression',
-                      '输入十进制或科学表达式（如 0.1 + 0.2、2*sin(pi/6)）',
-                    ),
+                    labelText: AppLocalizations.of(context)
+                        .uiDecimalOrScientificExpression,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 12),
                 p.FilledButton.icon(
                   onPressed: _evaluateExact,
-                  icon: const Icon(Icons.calculate_rounded),
-                  label: Text(nextEraText(context, 'Compute exact', '高精度计算')),
+                  icon: const DialIcon(Dial.calculate),
+                  label: Text(AppLocalizations.of(context).uiComputeExact),
                 ),
                 if (_exactResult != null) ...<Widget>[
                   const SizedBox(height: 12),
                   ResultCard(
-                    label: nextEraText(context, 'Exact result', '计算结果'),
+                    label: AppLocalizations.of(context).uiExactResult,
                     value: _exactResult!,
                     onCopy: () => copyToClipboard(context, _exactResult!),
                   ),
@@ -232,8 +224,8 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
           ),
           const SizedBox(height: 16),
           FeatureCard(
-            title: nextEraText(context, 'Base converter', '进制转换'),
-            icon: Icons.numbers_rounded,
+            title: AppLocalizations.of(context).uiBaseConverter,
+            icon: Dial.numbers,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -241,7 +233,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                   controller: _baseInput,
                   onSubmitted: (_) => _convertBase(),
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'Input', '输入数值'),
+                    labelText: AppLocalizations.of(context).uiInput,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
@@ -250,23 +242,20 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                   children: <Widget>[
                     _baseField(
                       _baseFrom,
-                      nextEraText(context, 'From base', '源进制（2-36）'),
+                      AppLocalizations.of(context).uiFromBase,
                     ),
-                    _baseField(
-                      _baseTo,
-                      nextEraText(context, 'To base', '目标进制（2-36）'),
-                    ),
+                    _baseField(_baseTo, AppLocalizations.of(context).uiToBase),
                     p.FilledButton.icon(
                       onPressed: _convertBase,
-                      icon: const Icon(Icons.transform_rounded),
-                      label: Text(nextEraText(context, 'Convert', '转换')),
+                      icon: const DialIcon(Dial.transform),
+                      label: Text(AppLocalizations.of(context).uiConvert),
                     ),
                   ],
                 ),
                 if (_baseResult != null) ...<Widget>[
                   const SizedBox(height: 12),
                   ResultCard(
-                    label: nextEraText(context, 'Converted', '转换结果'),
+                    label: AppLocalizations.of(context).uiConverted,
                     value: _baseResult!,
                     onCopy: () => copyToClipboard(context, _baseResult!),
                   ),
@@ -276,15 +265,15 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
           ),
           const SizedBox(height: 16),
           FeatureCard(
-            title: nextEraText(context, 'Unit converter', '物理单位换算'),
-            icon: Icons.swap_horiz_rounded,
+            title: AppLocalizations.of(context).uiUnitConverter,
+            icon: Dial.swapHoriz,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 WorkbenchChoice<String>(
                   initialValue: _category,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'Category', '物理量类别'),
+                    labelText: AppLocalizations.of(context).uiCategory,
                   ),
                   items: _units.keys
                       .map(
@@ -313,7 +302,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                       controller: _unitValue,
                       onSubmitted: (_) => _convertUnit(),
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Value', '数值'),
+                        labelText: AppLocalizations.of(context).uiValue,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -323,13 +312,13 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                     _unitDropdown(
                       units,
                       _fromUnit,
-                      nextEraText(context, 'From', '源单位'),
+                      AppLocalizations.of(context).uiFrom,
                       (value) => setState(() => _fromUnit = value),
                     ),
                     _unitDropdown(
                       units,
                       _toUnit,
-                      nextEraText(context, 'To', '目标单位'),
+                      AppLocalizations.of(context).uiTo,
                       (value) => setState(() => _toUnit = value),
                     ),
                   ],
@@ -340,15 +329,13 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                     Expanded(
                       child: p.FilledButton.icon(
                         onPressed: _convertUnit,
-                        icon: const Icon(Icons.swap_horiz_rounded),
-                        label: Text(
-                          nextEraText(context, 'Convert unit', '换算单位'),
-                        ),
+                        icon: const DialIcon(Dial.swapHoriz),
+                        label: Text(AppLocalizations.of(context).uiConvertUnit),
                       ),
                     ),
                     const SizedBox(width: 8),
                     p.IconButton(
-                      tooltip: nextEraText(context, 'Swap units', '互换源与目标单位'),
+                      tooltip: AppLocalizations.of(context).uiSwapUnits,
                       onPressed: () {
                         setState(() {
                           final tmp = _fromUnit;
@@ -357,14 +344,14 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
                         });
                         _convertUnit();
                       },
-                      icon: const Icon(Icons.compare_arrows_rounded),
+                      icon: const DialIcon(Dial.compareArrows),
                     ),
                   ],
                 ),
                 if (_unitResult != null) ...<Widget>[
                   const SizedBox(height: 12),
                   ResultCard(
-                    label: nextEraText(context, 'Result', '换算结果'),
+                    label: AppLocalizations.of(context).uiResult,
                     value: _unitResult!,
                     onCopy: () => copyToClipboard(context, _unitResult!),
                   ),
@@ -374,12 +361,8 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
           ),
           const SizedBox(height: 16),
           FeatureCard(
-            title: nextEraText(
-              context,
-              'Scientific constants library',
-              '物理与数学常数速查库',
-            ),
-            icon: Icons.science_rounded,
+            title: AppLocalizations.of(context).uiScientificConstantsLibrary,
+            icon: Dial.science,
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -445,7 +428,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
   void _evaluateExact() {
     final source = _exactExpr.text.trim();
     if (source.isEmpty) {
-      _showError(nextEraText(context, 'Enter an expression.', '请输入需要计算的表达式。'));
+      _showError(AppLocalizations.of(context).uiEnterAnExpression);
       return;
     }
     try {
@@ -470,7 +453,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
       }
       final val = ExpressionEngine.evaluate(source);
       if (!val.isFinite) {
-        _showError(nextEraText(context, 'Result is not finite.', '计算结果非有限数值。'));
+        _showError(AppLocalizations.of(context).uiResultIsNotFinite);
         return;
       }
       final sym = ExpressionIntelligence.recognizeExactForm(val);
@@ -495,7 +478,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
     final from = int.tryParse(_baseFrom.text.trim());
     final to = int.tryParse(_baseTo.text.trim());
     if (from == null || to == null) {
-      _showError(nextEraText(context, 'Bases must be integers.', '进制必须是整数。'));
+      _showError(AppLocalizations.of(context).uiBasesMustBeIntegers);
       return;
     }
     try {
@@ -518,7 +501,7 @@ class _ToolsPageState extends ConsumerState<ToolsPage> {
   void _convertUnit() {
     final value = parseMathNumber(_unitValue.text);
     if (value == null) {
-      _showError(nextEraText(context, 'Enter a numeric value.', '请输入有效数字。'));
+      _showError(AppLocalizations.of(context).uiEnterANumericValue);
       return;
     }
     try {

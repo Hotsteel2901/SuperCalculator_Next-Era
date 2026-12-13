@@ -1,3 +1,5 @@
+import 'package:supercalculator_next_era/core/ui/dial.dart';
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -116,7 +118,9 @@ void main() {
     expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('Expressive intensity'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.dark_mode_rounded));
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is DialIcon && w.glyph == Dial.darkMode),
+    );
     await tester.pumpAndSettle();
 
     final container = ProviderScope.containerOf(

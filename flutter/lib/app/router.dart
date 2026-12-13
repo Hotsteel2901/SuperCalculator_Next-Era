@@ -10,6 +10,7 @@ import '../features/history/history_page.dart';
 import '../features/home/home_page.dart';
 import '../features/linear_algebra/linear_algebra_page.dart';
 import '../features/ode/ode_page.dart';
+import '../features/pocket/pocket_page.dart';
 import '../features/plotting/plot_page.dart';
 import '../features/settings/about_page.dart';
 import '../features/settings/settings_page.dart';
@@ -35,6 +36,7 @@ GoRouter createAppRouter({
     '/plotting': PlotPage(),
     '/calculus': DraftBoundary(child: CalculusPage()),
     '/equations': DraftBoundary(child: EquationsPage()),
+    '/calculator': PocketPage(),
     '/ode': DraftBoundary(child: OdePage()),
     '/signals': DraftBoundary(child: SignalsPage()),
     '/data-analysis': DraftBoundary(child: DataAnalysisPage()),

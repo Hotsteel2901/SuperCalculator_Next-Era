@@ -121,7 +121,7 @@ extension MotionSpeedScale on MotionSpeed {
 enum ReduceMotionPreference { system, reduce, allow }
 
 /// Landing route after a cold start.
-enum StartPage { home, plotting, history }
+enum StartPage { home, plotting, history, calculator }
 
 /// Significant-digit policy for computed values.
 enum NumberPrecision { auto, six, eight, ten, twelve }
@@ -586,6 +586,7 @@ String routeForStartPage(StartPage page) => switch (page) {
   StartPage.home => '/home',
   StartPage.plotting => '/plotting',
   StartPage.history => '/history',
+  StartPage.calculator => '/calculator',
 };
 
 /// Riverpod controller that restores and persists [AppSettings].

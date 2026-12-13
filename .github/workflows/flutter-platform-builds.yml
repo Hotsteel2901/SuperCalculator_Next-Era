@@ -14,7 +14,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.6'
-  APP_VERSION: '6.0.0'
+  APP_VERSION: '8.0.0'
   PROJECT_NAME: supercalculator_next_era
   PROJECT_ORG: com.supercalc
 
@@ -34,7 +34,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter gen-l10n
-      - run: flutter build web --release
+      - run: flutter build web --release --no-web-resources-cdn
       - name: Archive Web application
         run: tar -czf "../SuperCalculator-Next-Era-v${APP_VERSION}-web.tar.gz" -C build/web .
       - uses: actions/upload-artifact@v4
@@ -59,20 +59,10 @@ jobs:
       - run: flutter create --no-pub --platforms=android --org "$PROJECT_ORG" --project-name "$PROJECT_NAME" .
       - name: Opt in the generated Flutter host to predictive back
         run: python3 ../tool/prepare_flutter_android.py
-      - name: Apply SuperCalculator Android icon
-        shell: bash
+      - name: Apply and verify Dial launcher and splash
         run: |
-          set -euo pipefail
-          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            mkdir -p "android/app/src/main/res/mipmap-$density"
-            cp "../android/app/src/main/res/mipmap-$density/ic_launcher.png" \
-              "android/app/src/main/res/mipmap-$density/ic_launcher.png"
-          done
-          mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
-          cp ../android/app/src/main/res/drawable/ic_launcher_background.xml android/app/src/main/res/drawable/
-          cp ../android/app/src/main/res/drawable/ic_launcher_foreground.xml android/app/src/main/res/drawable/
-          cp ../android/app/src/main/res/drawable/ic_launcher_monochrome.xml android/app/src/main/res/drawable/
-          cp ../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/
+          python3 ../tool/apply_launch_art.py
+          python3 ../tool/apply_launch_art.py --check
       - run: flutter pub get
       - run: flutter gen-l10n
       - name: Build Android arm64 native ABI library
@@ -329,7 +319,7 @@ jobs:
           mapfile -d '' assets < <(find release-assets -type f -print0 | sort -z)
           test "${#assets[@]}" -gt 0
           notes="$(cat <<'EOF'
-          ## SuperCalculator - Next Era v6.0.0
+          ## SuperCalculator - Next Era v8.0.0
 
           A cross-platform scientific calculator and plotting workbench built around the new Flutter shell, replaceable computation backends, and the versioned native C ABI.
 

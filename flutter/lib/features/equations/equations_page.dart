@@ -1,3 +1,5 @@
+import '../../core/ui/dial.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -42,25 +44,22 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
   Widget build(BuildContext context) {
     return FeaturePageFrame(
       title: AppLocalizations.of(context).equations,
-      icon: Icons.account_tree,
-      subtitle: nextEraText(
-        context,
-        'Use bounded Newton iterations and scan an interval for every sign-changing root.',
-        '使用有界牛顿迭代，并扫描区间寻找所有变号根。',
-      ),
+      icon: Dial.accountTree,
+      subtitle: AppLocalizations.of(context)
+          .uiUseBoundedNewtonIterationsAndScanAn,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           FeatureCard(
-            title: nextEraText(context, 'Root finder', '求根器'),
-            icon: Icons.radar,
+            title: AppLocalizations.of(context).uiRootFinder,
+            icon: Dial.radar,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 WorkbenchField(
                   controller: _expression,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'f(x) = 0', 'f(x) = 0'),
+                    labelText: AppLocalizations.of(context).uiFX0,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
@@ -68,16 +67,9 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                 WorkbenchField(
                   controller: _secondExpression,
                   decoration: InputDecoration(
-                    labelText: nextEraText(
-                      context,
-                      'g(x) or g(x,y)',
-                      'g(x) 或 g(x,y)',
-                    ),
-                    helperText: nextEraText(
-                      context,
-                      'Used for intersections and 2D systems.',
-                      '用于曲线交点和二维方程组。',
-                    ),
+                    labelText: AppLocalizations.of(context).uiGXOrGXY,
+                    helperText: AppLocalizations.of(context)
+                        .uiUsedForIntersectionsAnd2dSystems,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
@@ -89,11 +81,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                     WorkbenchField(
                       controller: _guess,
                       decoration: InputDecoration(
-                        labelText: nextEraText(
-                          context,
-                          'Initial guess',
-                          '初始猜测',
-                        ),
+                        labelText: AppLocalizations.of(context).uiInitialGuess,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -102,7 +90,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                     WorkbenchField(
                       controller: _minimum,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Minimum', '最小值'),
+                        labelText: AppLocalizations.of(context).pocketMin,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -111,7 +99,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                     WorkbenchField(
                       controller: _maximum,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Maximum', '最大值'),
+                        labelText: AppLocalizations.of(context).pocketMax,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -120,7 +108,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                     WorkbenchField(
                       controller: _systemY,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'System y₀', '方程组 y₀'),
+                        labelText: AppLocalizations.of(context).uiSystemY,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -134,34 +122,28 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                   children: <Widget>[
                     p.FilledButton.icon(
                       onPressed: _busy ? null : _solve,
-                      icon: const Icon(Icons.bolt),
-                      label: Text(nextEraText(context, 'Solve', '求解')),
+                      icon: const DialIcon(Dial.bolt),
+                      label: Text(AppLocalizations.of(context).uiSolve),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : _scanRoots,
-                      icon: const Icon(Icons.search),
-                      label: Text(nextEraText(context, 'Scan roots', '扫描全部根')),
+                      icon: const DialIcon(Dial.search),
+                      label: Text(AppLocalizations.of(context).uiScanRoots),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : _findIntersections,
-                      icon: const Icon(Icons.merge_type),
-                      label: Text(
-                        nextEraText(context, 'Intersections', '曲线交点'),
-                      ),
+                      icon: const DialIcon(Dial.mergeType),
+                      label: Text(AppLocalizations.of(context).uiIntersections),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : _solveSystem,
-                      icon: const Icon(Icons.grid_3x3),
-                      label: Text(
-                        nextEraText(context, 'Solve 2D system', '求解二维方程组'),
-                      ),
+                      icon: const DialIcon(Dial.grid3x3),
+                      label: Text(AppLocalizations.of(context).uiSolve2dSystem),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : _tangent,
-                      icon: const Icon(Icons.show_chart),
-                      label: Text(
-                        nextEraText(context, 'Tangent / normal', '切线 / 法线'),
-                      ),
+                      icon: const DialIcon(Dial.showChart),
+                      label: Text(AppLocalizations.of(context).uiTangentNormal),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy
@@ -170,8 +152,8 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                               setState(() => _extremumMinimum = true);
                               _findExtremum();
                             },
-                      icon: const Icon(Icons.arrow_downward),
-                      label: Text(nextEraText(context, 'Minimum', '最小值')),
+                      icon: const DialIcon(Dial.arrowDownward),
+                      label: Text(AppLocalizations.of(context).pocketMin),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy
@@ -180,8 +162,8 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
                               setState(() => _extremumMinimum = false);
                               _findExtremum();
                             },
-                      icon: const Icon(Icons.arrow_upward),
-                      label: Text(nextEraText(context, 'Maximum', '最大值')),
+                      icon: const DialIcon(Dial.arrowUpward),
+                      label: Text(AppLocalizations.of(context).pocketMax),
                     ),
                   ],
                 ),
@@ -190,9 +172,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
           ),
           const SizedBox(height: 16),
           ResultCard(
-            value:
-                _result ??
-                nextEraText(context, 'No root computed yet.', '尚未计算根。'),
+            value: _result ?? AppLocalizations.of(context).uiNoRootComputedYet,
             error: _error,
           ),
           if (_busy) ...<Widget>[
@@ -273,7 +253,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
         _busy = false;
         _result =
             rootsText ??
-            nextEraText(context, 'No roots found in the interval.', '区间内未找到根。');
+            AppLocalizations.of(context).uiNoRootsFoundInTheInterval;
       });
       if (rootsText != null) {
         recordCalculationHistory(
@@ -326,7 +306,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
         _busy = false;
         _result =
             intersectionsText ??
-            nextEraText(context, 'No intersections found.', '未找到交点。');
+            AppLocalizations.of(context).uiNoIntersectionsFound;
       });
       if (intersectionsText != null) {
         recordCalculationHistory(
@@ -372,11 +352,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
         _busy = false;
         _result = solutionText;
         _error = solution == null
-            ? nextEraText(
-                context,
-                'The 2D system did not converge.',
-                '二维方程组未收敛。',
-              )
+            ? AppLocalizations.of(context).uiThe2dSystemDidNotConverge
             : null;
       });
       if (solutionText != null) {
@@ -473,11 +449,7 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
         _busy = false;
         _result = tangentText;
         _error = value == null
-            ? nextEraText(
-                context,
-                'The tangent could not be evaluated.',
-                '无法计算切线。',
-              )
+            ? AppLocalizations.of(context).uiTheTangentCouldNotBeEvaluated
             : null;
       });
       if (tangentText != null) {
@@ -500,11 +472,8 @@ class _EquationsPageState extends ConsumerState<EquationsPage> {
 
   void _invalidInput() {
     setState(() {
-      _error = nextEraText(
-        context,
-        'Enter a valid interval and numeric guess.',
-        '请输入有效区间和数字猜测。',
-      );
+      _error = AppLocalizations.of(context)
+          .uiEnterAValidIntervalAndNumericGuess;
       _result = null;
     });
   }

@@ -67,6 +67,84 @@ class _Capture {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_fonts);
+  testWidgets(
+    'Dial v8: home, percent, tape, science, panel, cancel and commit',
+    (tester) async {
+      final shot = _Capture(tester);
+      final back = await bootWorkbench(
+        tester,
+        captureKey: shot.key,
+        settings: const AppSettings(
+          locale: AppLocale.simplifiedChinese,
+          seedPalette: SeedPalette.teal,
+          monetEnabled: false,
+        ),
+      );
+      final source = keyed('pocket-card');
+      final bounds = tester.getRect(source);
+      Future<void> press(String id, [int settle = 5]) async {
+        final f = keyed(id);
+        expect(f, findsOneWidget);
+        final g = await tester.startGesture(tester.getCenter(f));
+        await shot.play(3);
+        await g.up();
+        await tester.pump();
+        await shot.play(settle);
+        expect(tester.takeException(), isNull);
+      }
+
+      await shot.play(19);
+      final interrupt = await tester.startGesture(bounds.center);
+      await shot.play(4);
+      await interrupt.cancel();
+      await shot.play(3);
+      await press('pocket-card', 22);
+      expect(back.current?.settings.name, '/calculator');
+      expect(find.byType(SharedFlight), findsOneWidget);
+      for (final key in '2 0 0 + 1 0 % ='.split(' ')) {
+        await press('key:$key', 4);
+      }
+      expect(tester.widget<Text>(keyed('desk-result')).data, '220');
+      await shot.play(16);
+      await press('key:=', 14);
+      expect(tester.widget<Text>(keyed('desk-result')).data, '240');
+      await press('desk-tape', 14);
+      await press('desk-entry-1', 12);
+      await press('mode-scientific', 18);
+      await press('key:AC', 5);
+      await press('desk-assist', 17);
+      for (final key in '2 . 5 E 3'.split(' ')) {
+        await press('quick:$key', 4);
+      }
+      await shot.play(12);
+      await press('assist-submit', 22);
+      expect(tester.widget<Text>(keyed('desk-result')).data, '2500');
+      await begin(tester);
+      for (var i = 1; i <= 16; i++) {
+        await seek(tester, i * .039);
+        await shot.play(1);
+      }
+      for (var i = 1; i <= 7; i++) {
+        await seek(tester, (16 - i) * .039);
+        await shot.play(1);
+      }
+      await backEvent(tester, 'cancelBackGesture');
+      await shot.play(19);
+      expect(back.current?.settings.name, '/calculator');
+      await begin(tester, edge: 1);
+      for (var i = 1; i <= 21; i++) {
+        await seek(tester, i * .039, edge: 1);
+        await shot.play(1);
+      }
+      await backEvent(tester, 'commitBackGesture');
+      await shot.play(26);
+      expect(back.current?.settings.name, '/home');
+      expect(tester.getRect(source), bounds);
+      expect(tester.takeException(), isNull);
+    },
+    timeout: const Timeout(Duration(minutes: 6)),
+  );
+
   testWidgets('live phone: interrupt, shared push, scrub, cancel and return', (
     tester,
   ) async {

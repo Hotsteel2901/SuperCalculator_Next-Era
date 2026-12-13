@@ -1,3 +1,5 @@
+import '../../core/ui/dial.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -43,25 +45,22 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
     final title = l10n.calculus;
     return FeaturePageFrame(
       title: title,
-      icon: Icons.functions,
-      subtitle: nextEraText(
-        context,
-        'Derivatives, integrals and numerical limits use the shared computation port.',
-        '导数、积分和数值极限统一通过共享计算端口执行。',
-      ),
+      icon: Dial.functions,
+      subtitle: AppLocalizations.of(context)
+          .uiDerivativesIntegralsAndNumericalLimitsUseThe,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           FeatureCard(
-            title: nextEraText(context, 'Calculus workspace', '微积分工作区'),
-            icon: Icons.tune,
+            title: AppLocalizations.of(context).uiCalculusWorkspace,
+            icon: Dial.tune,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 WorkbenchField(
                   controller: _expression,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'f(x)', 'f(x)'),
+                    labelText: AppLocalizations.of(context).uiFX,
                     hintText: 'sin(x)',
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
@@ -70,11 +69,8 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                 WorkbenchField(
                   controller: _secondExpression,
                   decoration: InputDecoration(
-                    labelText: nextEraText(
-                      context,
-                      'g(x) for area between curves',
-                      '曲线面积的 g(x)',
-                    ),
+                    labelText: AppLocalizations.of(context)
+                        .uiGXForAreaBetweenCurves,
                     hintText: '0',
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
@@ -85,7 +81,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                     WorkbenchField(
                       controller: _x,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Point x', '点 x'),
+                        labelText: AppLocalizations.of(context).uiPointX,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -94,7 +90,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                     WorkbenchField(
                       controller: _a,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Interval a', '区间 a'),
+                        labelText: AppLocalizations.of(context).uiIntervalA,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -103,7 +99,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                     WorkbenchField(
                       controller: _b,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Interval b', '区间 b'),
+                        labelText: AppLocalizations.of(context).uiIntervalB,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -112,11 +108,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                     WorkbenchField(
                       controller: _order,
                       decoration: InputDecoration(
-                        labelText: nextEraText(
-                          context,
-                          'Taylor order',
-                          'Taylor 阶数',
-                        ),
+                        labelText: AppLocalizations.of(context).uiTaylorOrder,
                       ),
                       keyboardType: TextInputType.number,
                     ),
@@ -128,73 +120,67 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
                   children: <Widget>[
                     p.FilledButton.icon(
                       onPressed: _busy ? null : () => _run('derivative'),
-                      icon: const Icon(Icons.trending_up),
-                      label: Text(nextEraText(context, 'Derivative', '一阶导数')),
+                      icon: const DialIcon(Dial.trendingUp),
+                      label: Text(AppLocalizations.of(context).uiDerivative),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('second'),
-                      icon: const Icon(Icons.show_chart),
+                      icon: const DialIcon(Dial.showChart),
                       label: Text(
-                        nextEraText(context, 'Second derivative', '二阶导数'),
+                        AppLocalizations.of(context).uiSecondDerivative,
                       ),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('integral'),
-                      icon: const Icon(Icons.area_chart),
+                      icon: const DialIcon(Dial.areaChart),
                       label: Text(
-                        nextEraText(context, 'Adaptive integral', '自适应积分'),
+                        AppLocalizations.of(context).uiAdaptiveIntegral,
                       ),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('limit'),
-                      icon: const Icon(Icons.call_missed_outlined),
-                      label: Text(nextEraText(context, 'Limit', '极限')),
+                      icon: const DialIcon(Dial.callMissed),
+                      label: Text(AppLocalizations.of(context).uiLimit),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('minimum'),
-                      icon: const Icon(Icons.vertical_align_bottom),
-                      label: Text(nextEraText(context, 'Minimum x', '最小值 x')),
+                      icon: const DialIcon(Dial.verticalAlignBottom),
+                      label: Text(AppLocalizations.of(context).uiMinimumX),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('maximum'),
-                      icon: const Icon(Icons.vertical_align_top),
-                      label: Text(nextEraText(context, 'Maximum x', '最大值 x')),
+                      icon: const DialIcon(Dial.verticalAlignTop),
+                      label: Text(AppLocalizations.of(context).uiMaximumX),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('area'),
-                      icon: const Icon(Icons.compare_arrows),
-                      label: Text(
-                        nextEraText(context, 'Area between', '曲线间面积'),
-                      ),
+                      icon: const DialIcon(Dial.compareArrows),
+                      label: Text(AppLocalizations.of(context).uiAreaBetween),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('taylor'),
-                      icon: const Icon(Icons.functions),
-                      label: Text(
-                        nextEraText(context, 'Taylor series', 'Taylor 展开'),
-                      ),
+                      icon: const DialIcon(Dial.functions),
+                      label: Text(AppLocalizations.of(context).uiTaylorSeries),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('arc'),
-                      icon: const Icon(Icons.timeline),
-                      label: Text(nextEraText(context, 'Arc length', '弧长')),
+                      icon: const DialIcon(Dial.timeline),
+                      label: Text(AppLocalizations.of(context).uiArcLength),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('disk'),
-                      icon: const Icon(Icons.circle_outlined),
-                      label: Text(nextEraText(context, 'Disk volume', '圆盘体积')),
+                      icon: const DialIcon(Dial.circle),
+                      label: Text(AppLocalizations.of(context).uiDiskVolume),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('washer'),
-                      icon: const Icon(Icons.donut_large),
-                      label: Text(
-                        nextEraText(context, 'Washer volume', '垫圈体积'),
-                      ),
+                      icon: const DialIcon(Dial.donutLarge),
+                      label: Text(AppLocalizations.of(context).uiWasherVolume),
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : () => _run('shell'),
-                      icon: const Icon(Icons.rotate_90_degrees_ccw),
-                      label: Text(nextEraText(context, 'Shell volume', '壳体积')),
+                      icon: const DialIcon(Dial.rotate90DegreesCcw),
+                      label: Text(AppLocalizations.of(context).uiShellVolume),
                     ),
                   ],
                 ),
@@ -203,9 +189,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
           ),
           const SizedBox(height: 16),
           ResultCard(
-            value:
-                _result ??
-                nextEraText(context, 'Choose an operation.', '请选择一个运算。'),
+            value: _result ?? AppLocalizations.of(context).uiChooseAnOperation,
             error: _error,
           ),
           if (_busy) ...<Widget>[
@@ -223,11 +207,8 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
     final b = parseMathNumber(_b.text);
     if (x == null || a == null || b == null) {
       setState(() {
-        _error = nextEraText(
-          context,
-          'Enter valid numeric values. Use pi when needed.',
-          '请输入有效数字，需要时可使用 pi。',
-        );
+        _error = AppLocalizations.of(context)
+            .uiEnterValidNumericValuesUsePiWhen;
         _result = null;
       });
       return;
@@ -245,11 +226,8 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
           if (mounted) {
             setState(() {
               _busy = false;
-              _error = nextEraText(
-                context,
-                'Taylor order must be between 0 and 12.',
-                'Taylor 阶数必须在 0 到 12 之间。',
-              );
+              _error = AppLocalizations.of(context)
+                  .uiTaylorOrderMustBeBetween0And;
             });
           }
           return;
@@ -272,7 +250,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
           _busy = false;
           _result = formatted;
           _error = coefficients == null
-              ? nextEraText(context, 'Taylor series failed.', 'Taylor 展开失败。')
+              ? AppLocalizations.of(context).uiTaylorSeriesFailed
               : null;
         });
         if (formatted != null) {
@@ -343,11 +321,7 @@ class _CalculusPageState extends ConsumerState<CalculusPage> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = nextEraText(
-            context,
-            'The calculus operation failed.',
-            '微积分运算失败。',
-          );
+          _error = AppLocalizations.of(context).uiTheCalculusOperationFailed;
         });
       }
     }

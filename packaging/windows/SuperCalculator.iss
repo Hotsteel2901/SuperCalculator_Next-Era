@@ -1,5 +1,5 @@
 #define AppName "SuperCalculator - Next Era"
-#define AppVersion "6.0.0"
+#define AppVersion "8.0.0"
 #define AppPublisher "SuperCalculator maintainers"
 #define AppExeName "supercalculator_next_era.exe"
 #ifndef BuildDir

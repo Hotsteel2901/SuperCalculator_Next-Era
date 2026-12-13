@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'calculation_models.dart';
 import 'expression_intelligence.dart';
 
+part 'pocket_numbers.dart';
+
 /// A high-precision, cached compiled expression engine used by Web and as the
 /// deterministic fallback when a native library is not available.
 ///
@@ -37,6 +39,8 @@ class ExpressionEngine {
       _cache[source] = cached;
       return cached;
     }
+    final mismatch = ExpressionIntelligence.conflictingBracket(source);
+    if (mismatch != null) throw FormatException('括号不匹配。', source, mismatch);
     final normalized = ExpressionIntelligence.normalize(source);
     _checkLength(normalized);
     final parser = _ExpressionCompiler(normalized);
@@ -89,7 +93,9 @@ class ExpressionEngine {
 }
 
 class CompiledExpression {
-  const CompiledExpression._(this.source, this._root);
+  CompiledExpression._(this.source, this._sourceTree)
+    : _root = _prepare(_sourceTree);
+  final _ExpressionNode _sourceTree;
 
   final String source;
   final _ExpressionNode _root;
@@ -97,7 +103,8 @@ class CompiledExpression {
   double evaluate({double x = 0, double y = 0}) {
     if (!x.isFinite || !y.isFinite) return double.nan;
     _CustomFunctionNode.remainingCalls = 4096;
-    return _root.evaluate(x, y);
+    final answer = _root.evaluate(x, y);
+    return answer.isFinite ? answer : double.nan;
   }
 
   List<double?> sample(Iterable<double> xs, {double y = 0}) {
@@ -117,7 +124,8 @@ abstract class _ExpressionNode {
 }
 
 class _NumberNode extends _ExpressionNode {
-  const _NumberNode(this.value);
+  const _NumberNode(this.value, [this.literal]);
+  final String? literal;
 
   final double value;
 
@@ -158,7 +166,7 @@ class _BinaryNode extends _ExpressionNode {
   double evaluate(double x, double y) {
     final a = left.evaluate(x, y);
     final b = right.evaluate(x, y);
-    if (a.isNaN || b.isNaN) return double.nan;
+    if (!a.isFinite || !b.isFinite) return double.nan;
     switch (operator) {
       case '+':
         return a + b;
@@ -190,6 +198,7 @@ class _BinaryNode extends _ExpressionNode {
   }
 
   static double _safePow(double a, double b) {
+    if (b == 2) return a * a;
     if (a == 0) {
       if (b == 0) return 1.0;
       if (b < 0) return double.nan;
@@ -265,6 +274,34 @@ class _FunctionNode extends _ExpressionNode {
     if (arguments.length == 1) {
       return _evalUnary(name, arguments[0].evaluate(x, y));
     }
+    // Keep frequent two-variable plot expressions allocation-free.
+    if (arguments.length == 2 &&
+        (name == 'min' ||
+            name == 'max' ||
+            name == 'pow' ||
+            name == 'atan2' ||
+            name == 'hypot' ||
+            name == 'mod')) {
+      final a = arguments[0].evaluate(x, y), b = arguments[1].evaluate(x, y);
+      if (!a.isFinite || !b.isFinite) return double.nan;
+      switch (name) {
+        case 'min':
+          return math.min(a, b);
+        case 'max':
+          return math.max(a, b);
+        case 'pow':
+          return _BinaryNode._safePow(a, b);
+        case 'atan2':
+          return math.atan2(a, b);
+        case 'mod':
+          return b == 0 ? double.nan : a % b;
+        case 'hypot':
+          final high = math.max(a.abs(), b.abs());
+          if (high == 0) return 0;
+          final ratio = math.min(a.abs(), b.abs()) / high;
+          return high * math.sqrt(1 + ratio * ratio);
+      }
+    }
     final vals = arguments
         .map((arg) => arg.evaluate(x, y))
         .toList(growable: false);
@@ -274,44 +311,46 @@ class _FunctionNode extends _ExpressionNode {
         return vals.reduce(math.min);
       case 'max':
         return vals.reduce(math.max);
-      case 'pow':
-        return _BinaryNode._safePow(vals[0], vals[1]);
-      case 'atan2':
-        return math.atan2(vals[0], vals[1]);
-      case 'hypot':
-        final a = vals[0].abs();
-        final b = vals[1].abs();
-        final hi = math.max(a, b);
-        final lo = math.min(a, b);
-        if (hi == 0) return 0.0;
-        final r = lo / hi;
-        return hi * math.sqrt(1.0 + r * r);
       case 'log':
         if (vals[0] <= 0 || vals[1] <= 0 || vals[1] == 1) return double.nan;
         return math.log(vals[0]) / math.log(vals[1]);
       case 'root':
         if (vals[1] == 0) return double.nan;
         return _BinaryNode._safePow(vals[0], 1.0 / vals[1]);
-      case 'mod':
-        return vals[1] == 0 ? double.nan : vals[0] % vals[1];
       case 'clamp':
         final lo = math.min(vals[1], vals[2]);
         final hi = math.max(vals[1], vals[2]);
         return vals[0].clamp(lo, hi).toDouble();
       case 'gcd':
+        if (vals.any(
+          (v) => v.abs() > 9007199254740991 || v != v.truncateToDouble(),
+        )) {
+          return double.nan;
+        }
         final a = vals[0].round().abs();
         final b = vals[1].round().abs();
         return DartComputation.gcd(BigInt.from(a), BigInt.from(b)).toDouble();
       case 'lcm':
+        if (vals.any(
+          (v) => v.abs() > 9007199254740991 || v != v.truncateToDouble(),
+        )) {
+          return double.nan;
+        }
         final a = vals[0].round().abs();
         final b = vals[1].round().abs();
         return DartComputation.lcm(BigInt.from(a), BigInt.from(b)).toDouble();
       case 'ncr':
+        if (vals.any((v) => v < 0 || v > 1000 || v != v.truncateToDouble())) {
+          return double.nan;
+        }
         final n = vals[0].round();
         final r = vals[1].round();
         if (n < 0 || r < 0 || r > n || n > 1000) return double.nan;
         return DartComputation.combination(n, r).toDouble();
       case 'npr':
+        if (vals.any((v) => v < 0 || v > 1000 || v != v.truncateToDouble())) {
+          return double.nan;
+        }
         final n = vals[0].round();
         final r = vals[1].round();
         if (n < 0 || r < 0 || r > n || n > 1000) return double.nan;
@@ -322,29 +361,33 @@ class _FunctionNode extends _ExpressionNode {
   }
 
   static double _evalUnary(String name, double value) {
+    if (!value.isFinite) return double.nan;
     switch (name) {
       case 'sin':
         return math.sin(value);
       case 'cos':
         return math.cos(value);
       case 'tan':
-        return math.tan(value);
+        return math.cos(value).abs() < 1e-15 ? double.nan : math.tan(value);
       case 'cot':
         final t = math.tan(value);
-        return t == 0 ? double.nan : 1.0 / t;
+        return value.remainder(math.pi) == 0 ? double.nan : 1.0 / t;
       case 'sec':
         final c = math.cos(value);
-        return c == 0 ? double.nan : 1.0 / c;
+        return c.abs() < 1e-15 ? double.nan : 1.0 / c;
       case 'csc':
         final s = math.sin(value);
-        return s == 0 ? double.nan : 1.0 / s;
+        return value.remainder(math.pi) == 0 ? double.nan : 1.0 / s;
       case 'log':
       case 'log10':
         return value > 0 ? math.log(value) / math.ln10 : double.nan;
       case 'log2':
         return value > 0 ? math.log(value) / math.ln2 : double.nan;
       case 'log1p':
-        return value > -1 ? math.log(1.0 + value) : double.nan;
+        if (value <= -1) return double.nan;
+        final u = 1.0 + value;
+        // Avoid throwing away a sub-ulp increment in log(1+x).
+        return u == 1 ? value : math.log(u) - ((u - 1) - value) / u;
       case 'ln':
         return value > 0 ? math.log(value) : double.nan;
       case 'sqrt':
@@ -404,14 +447,20 @@ class _FunctionNode extends _ExpressionNode {
         final e2x = math.exp(2.0 * value);
         return (e2x - 1.0) / (e2x + 1.0);
       case 'asinh':
+        if (value.abs() < 1e-8) return value;
+        if (value.abs() > 1e150) {
+          return value.sign * (math.log(value.abs()) + math.ln2);
+        }
         return value >= 0
             ? math.log(value + math.sqrt(value * value + 1.0))
             : -math.log(-value + math.sqrt(value * value + 1.0));
       case 'acosh':
+        if (value > 1e150) return math.log(value) + math.ln2;
         return value >= 1.0
             ? math.log(value + math.sqrt(value * value - 1.0))
             : double.nan;
       case 'atanh':
+        if (value.abs() < 1e-8) return value;
         return value.abs() < 1.0
             ? 0.5 * math.log((1.0 + value) / (1.0 - value))
             : double.nan;
@@ -492,6 +541,7 @@ class _ExpressionCompiler {
   _ExpressionCompiler(
     this.source, {
     this.definitions = const <String, String>{},
+    this.postfixPercent = false,
     Set<String>? compilingDefinitions,
     Map<String, _ExpressionNode>? compiledDefinitions,
   }) : _compilingDefinitions = <String>{...?compilingDefinitions},
@@ -499,6 +549,7 @@ class _ExpressionCompiler {
            compiledDefinitions ?? <String, _ExpressionNode>{};
 
   final String source;
+  final bool postfixPercent;
   final Map<String, String> definitions;
   final Set<String> _compilingDefinitions;
   final Map<String, _ExpressionNode> _compiledDefinitions;
@@ -521,7 +572,11 @@ class _ExpressionCompiler {
     final node = _parseComparison();
     _skipSpaces();
     if (position != source.length) {
-      throw FormatException('第 ${position + 1} 个字符处存在无法识别的输入。');
+      throw FormatException(
+        '第 ${position + 1} 个字符处存在无法识别的输入。',
+        source,
+        position,
+      );
     }
     return node;
   }
@@ -608,6 +663,10 @@ class _ExpressionCompiler {
           source[position + 1] == '=') {
         return node;
       }
+      if (postfixPercent && _match('%')) {
+        node = _BinaryNode('/', node, const _NumberNode(100, '100'));
+        continue;
+      }
       if (!_match('!')) {
         return node;
       }
@@ -627,12 +686,14 @@ class _ExpressionCompiler {
             (source[position] == '.' &&
                 position + 1 < source.length &&
                 _isDigit(source[position + 1])))) {
-      return _NumberNode(_parseNumber());
+      final start = position;
+      final number = _parseNumber();
+      return _NumberNode(number, source.substring(start, position));
     }
 
     final identifier = _parseIdentifier();
     if (identifier == null) {
-      throw FormatException('第 ${position + 1} 个字符处缺少数值或变量。');
+      throw FormatException('第 ${position + 1} 个字符处缺少数值或变量。', source, position);
     }
     switch (identifier) {
       case 'x':
@@ -684,12 +745,14 @@ class _ExpressionCompiler {
       try {
         final body =
             _compiledDefinitions[identifier] ??
-            _ExpressionCompiler(
-              customBody,
-              definitions: definitions,
-              compilingDefinitions: _compilingDefinitions,
-              compiledDefinitions: _compiledDefinitions,
-            ).parse();
+            _prepare(
+              _ExpressionCompiler(
+                customBody,
+                definitions: definitions,
+                compilingDefinitions: _compilingDefinitions,
+                compiledDefinitions: _compiledDefinitions,
+              ).parse(),
+            );
         _compiledDefinitions[identifier] = body;
         return _CustomFunctionNode(identifier, args.first, body);
       } finally {
@@ -739,7 +802,7 @@ class _ExpressionCompiler {
     try {
       return double.parse(source.substring(start, position));
     } on FormatException {
-      throw FormatException('第 ${start + 1} 个字符处的数值格式无效。');
+      throw FormatException('第 ${start + 1} 个字符处的数值格式无效。', source, position);
     }
   }
 
@@ -782,7 +845,11 @@ class _ExpressionCompiler {
   void _expect(String value) {
     _skipSpaces();
     if (!_match(value)) {
-      throw FormatException('第 ${position + 1} 个字符处缺少 "$value"。');
+      throw FormatException(
+        '第 ${position + 1} 个字符处缺少 "$value"。',
+        source,
+        position,
+      );
     }
   }
 

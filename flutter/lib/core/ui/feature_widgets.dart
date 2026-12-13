@@ -1,3 +1,7 @@
+import '../../l10n/math_strings.dart';
+import '../../l10n/generated/app_localizations.dart';
+import 'dial.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -46,7 +50,7 @@ class FeaturePageFrame extends StatelessWidget {
   });
 
   final String title;
-  final IconData icon;
+  final DialSymbol icon;
   final String? subtitle;
   final List<Widget>? actions;
   final Widget child;
@@ -89,7 +93,7 @@ class FeaturePageFrame extends StatelessWidget {
                     children: <Widget>[
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Icon(icon, size: 18, color: scheme.primary),
+                        child: DialIcon(icon, size: 18, color: scheme.primary),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -108,7 +112,7 @@ class FeaturePageFrame extends StatelessWidget {
               else
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
-                  child: Icon(icon, size: 20, color: scheme.primary),
+                  child: DialIcon(icon, size: 20, color: scheme.primary),
                 ),
               Center(
                 child: ConstrainedBox(
@@ -130,7 +134,7 @@ class FeatureCard extends StatelessWidget {
 
   final Widget child;
   final String? title;
-  final IconData? icon;
+  final DialSymbol? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +147,7 @@ class FeatureCard extends StatelessWidget {
             Row(
               children: <Widget>[
                 if (icon != null) ...<Widget>[
-                  Icon(icon, color: Theme.of(context).colorScheme.primary),
+                  DialIcon(icon, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(width: 10),
                 ],
                 Expanded(
@@ -194,8 +198,8 @@ class ResultCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Icon(
-              hasError ? Icons.error_outline : Icons.check_circle_outline,
+            DialIcon(
+              hasError ? Dial.error : Dial.checkCircle,
               color: foreground,
             ),
             const SizedBox(width: 12),
@@ -210,7 +214,9 @@ class ResultCard extends StatelessWidget {
                           ?.copyWith(color: foreground.withValues(alpha: 0.8)),
                     ),
                   AnimatedNumberText(
-                    value: error ?? value,
+                    value: error == null
+                        ? AppLocalizations.of(context).mathOutput(value)
+                        : AppLocalizations.of(context).backendError(error!),
                     alignment: Alignment.centerLeft,
                     style: Theme.of(context).textTheme.bodyLarge
                         ?.copyWith(color: foreground),
@@ -220,9 +226,9 @@ class ResultCard extends StatelessWidget {
             ),
             if (copy != null)
               p.IconButton(
-                tooltip: nextEraText(context, 'Copy', '复制'),
+                tooltip: AppLocalizations.of(context).uiCopy,
                 onPressed: copy,
-                icon: Icon(Icons.copy_rounded, color: foreground, size: 20),
+                icon: DialIcon(Dial.copy, color: foreground, size: 20),
               ),
           ],
         ),
@@ -293,7 +299,7 @@ class ChartFullscreenPage extends StatelessWidget {
         leading: p.IconButton(
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.close_rounded),
+          icon: const DialIcon(Dial.close),
         ),
       ),
       body: SafeArea(
@@ -342,7 +348,7 @@ class ExpandableChart extends StatelessWidget {
       identity: title,
       builder: (source) => PressableScale(
         pressedScale: .97,
-        semanticLabel: nextEraText(context, 'Full screen: $title', '全屏：$title'),
+        semanticLabel: AppLocalizations.of(context).fullChart(title),
         onTap: () => openWorkbench(
           source,
           '/chart/fullscreen',
@@ -365,7 +371,7 @@ class ExpandableChart extends StatelessWidget {
                 top: 6,
                 right: 6,
                 child: AppTooltip(
-                  message: nextEraText(context, 'Full screen', '全屏'),
+                  message: AppLocalizations.of(context).uiFullScreen,
                   child: p.Surface(
                     color: scheme.surfaceContainerHighest.withValues(
                       alpha: .90,
@@ -373,7 +379,7 @@ class ExpandableChart extends StatelessWidget {
                     shape: const CircleBorder(),
                     child: const Padding(
                       padding: EdgeInsets.all(12),
-                      child: Icon(Icons.fullscreen),
+                      child: DialIcon(Dial.fullscreen),
                     ),
                   ),
                 ),
@@ -391,6 +397,14 @@ class LineSeriesPainter extends CustomPainter {
 
   final List<List<PlotPoint>> series;
   final ColorScheme scheme;
+
+  static List<Color> seriesColors(ColorScheme scheme) => [
+    scheme.primary,
+    scheme.tertiary,
+    scheme.secondary,
+    scheme.error,
+    scheme.onSurfaceVariant,
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -434,12 +448,7 @@ class LineSeriesPainter extends CustomPainter {
       canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), grid);
       canvas.drawLine(Offset(0, dy), Offset(size.width, dy), grid);
     }
-    final colors = <Color>[
-      scheme.primary,
-      scheme.tertiary,
-      scheme.secondary,
-      scheme.error,
-    ];
+    final colors = seriesColors(scheme);
     for (var seriesIndex = 0; seriesIndex < series.length; seriesIndex++) {
       final paint = Paint()
         ..color = colors[seriesIndex % colors.length]
@@ -480,7 +489,7 @@ Future<void> copyToClipboard(BuildContext context, String value) async {
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(nextEraText(context, 'Copied to clipboard', '已复制到剪贴板')),
+      content: Text(AppLocalizations.of(context).uiCopiedToClipboard),
       duration: const Duration(milliseconds: 1400),
     ),
   );

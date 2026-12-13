@@ -1,3 +1,5 @@
+import '../../core/ui/dial.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -10,7 +12,6 @@ import 'package:prism_ui/prism_ui.dart' as p;
 import '../../core/settings/app_settings.dart';
 import '../../core/ui/back_layers.dart';
 import '../../core/ui/expressive/expressive_widgets.dart';
-import '../../core/ui/feature_widgets.dart';
 import '../../core/ui/flight.dart';
 import '../../l10n/generated/app_localizations.dart';
 
@@ -64,9 +65,9 @@ class _AppShellState extends ConsumerState<AppShell> {
       ...all.take(4),
       _Destination(
         '/sections',
-        Icons.grid_view_rounded,
-        Icons.grid_view_rounded,
-        nextEraText(context, 'More', '更多'),
+        Dial.gridView,
+        Dial.gridView,
+        AppLocalizations.of(context).uiMore,
         '',
         _NavGroup.utilities,
       ),
@@ -99,7 +100,11 @@ class _AppShellState extends ConsumerState<AppShell> {
               Expanded(child: widget.child),
             ],
           ),
-          bottomNavigationBar: rail || keyboard || constraints.maxHeight < 320
+          bottomNavigationBar:
+              rail ||
+                  keyboard ||
+                  constraints.maxHeight < 320 ||
+                  widget.location == '/calculator'
               ? null
               : p.NavigationDock(
                   destinations: [
@@ -203,7 +208,7 @@ class _SectionsSheetState extends State<SectionsSheet> {
                         children: [
                           Expanded(
                             child: Text(
-                              nextEraText(context, 'All sections', '所有功能'),
+                              AppLocalizations.of(context).uiAllSections,
                               style: Theme.of(context).textTheme.titleLarge,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -215,7 +220,7 @@ class _SectionsSheetState extends State<SectionsSheet> {
                             onPressed: () => Navigator.canPop(context)
                                 ? Navigator.of(context).maybePop()
                                 : context.go('/home'),
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const DialIcon(Dial.close),
                           ),
                         ],
                       ),
@@ -224,15 +229,15 @@ class _SectionsSheetState extends State<SectionsSheet> {
                         controller: _filter,
                         onChanged: (_) => setState(() {}),
                         decoration: p.InputDecoration(
-                          prefixIcon: const Icon(Icons.search),
-                          hintText: nextEraText(context, 'Find a tool', '查找工具'),
+                          prefixIcon: const DialIcon(Dial.search),
+                          hintText: AppLocalizations.of(context).uiFindATool,
                           suffixIcon: query.isEmpty
                               ? null
                               : p.IconButton(
                                   tooltip: p.UiLocalizations.of(context)
                                       .clearSearch,
                                   onPressed: () => setState(_filter.clear),
-                                  icon: const Icon(Icons.close_rounded),
+                                  icon: const DialIcon(Dial.close),
                                 ),
                           filled: true,
                         ),
@@ -312,106 +317,114 @@ List<_Destination> _destinations(BuildContext context) {
   return <_Destination>[
     _Destination(
       '/home',
-      Icons.home_outlined,
-      Icons.home_rounded,
+      Dial.home,
+      Dial.home,
       l10n.home,
-      nextEraText(context, 'Overview and shortcuts', '概览与快捷入口'),
+      AppLocalizations.of(context).uiOverviewAndShortcuts,
       _NavGroup.workspace,
     ),
     _Destination(
       '/plotting',
-      Icons.show_chart_outlined,
-      Icons.show_chart_rounded,
+      Dial.showChart,
+      Dial.showChart,
       l10n.plotting,
-      nextEraText(context, 'Functions, polar, 3D', '函数、极坐标、三维'),
+      AppLocalizations.of(context).uiFunctionsPolar3d,
       _NavGroup.workspace,
     ),
     _Destination(
       '/calculus',
-      Icons.functions_outlined,
-      Icons.functions_rounded,
+      Dial.functions,
+      Dial.functions,
       l10n.calculus,
-      nextEraText(context, 'Derivatives and integrals', '导数与积分'),
+      AppLocalizations.of(context).uiDerivativesAndIntegrals,
       _NavGroup.workspace,
     ),
     _Destination(
       '/equations',
-      Icons.account_tree_outlined,
-      Icons.account_tree_rounded,
+      Dial.accountTree,
+      Dial.accountTree,
       l10n.equations,
-      nextEraText(context, 'Solve and factor', '求解与因式分解'),
+      AppLocalizations.of(context).uiSolveAndFactor,
+      _NavGroup.workspace,
+    ),
+    _Destination(
+      '/calculator',
+      Dial.calculate,
+      Dial.calculate,
+      l10n.pocket,
+      l10n.pocketHint,
       _NavGroup.workspace,
     ),
     _Destination(
       '/ode',
-      Icons.device_hub_outlined,
-      Icons.device_hub_rounded,
+      Dial.deviceHub,
+      Dial.deviceHub,
       l10n.ode,
-      nextEraText(context, 'Numerical ODE solvers', '数值常微分方程'),
+      AppLocalizations.of(context).uiNumericalOdeSolvers,
       _NavGroup.analysis,
     ),
     _Destination(
       '/signals',
-      Icons.graphic_eq_outlined,
-      Icons.graphic_eq_rounded,
+      Dial.graphicEq,
+      Dial.graphicEq,
       l10n.signals,
-      nextEraText(context, 'FFT and convolution', 'FFT 与卷积'),
+      AppLocalizations.of(context).uiFftAndConvolution,
       _NavGroup.analysis,
     ),
     _Destination(
       '/data-analysis',
-      Icons.insights_outlined,
-      Icons.insights_rounded,
+      Dial.insights,
+      Dial.insights,
       l10n.dataAnalysis,
-      nextEraText(context, 'Regression and fitting', '回归与拟合'),
+      AppLocalizations.of(context).uiRegressionAndFitting,
       _NavGroup.analysis,
     ),
     _Destination(
       '/statistics',
-      Icons.bar_chart_outlined,
-      Icons.bar_chart_rounded,
+      Dial.barChart,
+      Dial.barChart,
       l10n.statistics,
-      nextEraText(context, 'Distributions and tests', '分布与检验'),
+      AppLocalizations.of(context).uiDistributionsAndTests,
       _NavGroup.analysis,
     ),
     _Destination(
       '/linear-algebra',
-      Icons.grid_4x4_outlined,
-      Icons.grid_4x4_rounded,
+      Dial.grid4x4,
+      Dial.grid4x4,
       l10n.linearAlgebra,
-      nextEraText(context, 'Matrices and vectors', '矩阵与向量'),
+      AppLocalizations.of(context).uiMatricesAndVectors,
       _NavGroup.analysis,
     ),
     _Destination(
       '/tools',
-      Icons.build_outlined,
-      Icons.build_rounded,
+      Dial.build,
+      Dial.build,
       l10n.tools,
-      nextEraText(context, 'Converters and finance', '换算与财务'),
+      AppLocalizations.of(context).uiConvertersAndFinance,
       _NavGroup.utilities,
     ),
     _Destination(
       '/advanced-tools',
-      Icons.science_outlined,
-      Icons.science_rounded,
-      nextEraText(context, 'Advanced', '高级'),
-      nextEraText(context, 'Complex numbers and more', '复数与更多工具'),
+      Dial.science,
+      Dial.science,
+      AppLocalizations.of(context).uiAdvanced,
+      AppLocalizations.of(context).uiComplexNumbersAndMore,
       _NavGroup.utilities,
     ),
     _Destination(
       '/history',
-      Icons.history_outlined,
-      Icons.history_rounded,
-      nextEraText(context, 'History', '历史'),
-      nextEraText(context, 'Recent results and export', '最近结果与导出'),
+      Dial.history,
+      Dial.history,
+      AppLocalizations.of(context).prefHistory,
+      AppLocalizations.of(context).uiRecentResultsAndExport,
       _NavGroup.utilities,
     ),
     _Destination(
       '/settings',
-      Icons.settings_outlined,
-      Icons.settings_rounded,
+      Dial.settings,
+      Dial.settings,
       l10n.settings,
-      nextEraText(context, 'Theme, plot and behaviour', '主题、绘图与行为'),
+      AppLocalizations.of(context).uiThemePlotAndBehaviour,
       _NavGroup.settings,
     ),
   ];
@@ -430,32 +443,11 @@ class _Destination {
   );
 
   final String path;
-  final IconData icon;
-  final IconData selectedIcon;
+  final DialSymbol icon;
+  final DialSymbol selectedIcon;
   final String label;
   final String description;
   final _NavGroup group;
 
-  // Original strokes, on Prism's 24-point grid. Use the same glyphs in all
-  // navigation modes instead of loading another icon font.
-  g.Glyph get glyph => g.Glyph([
-    g.GlyphPath(switch (path) {
-      '/home' => 'M3 10L12 3L21 10V20H15V14H9V20H3Z',
-      '/plotting' => 'M3 18C7 18 7 6 12 6S17 18 21 18M3 12H21',
-      '/calculus' => 'M17 4C9 1 15 23 7 20M6 10H18',
-      '/equations' => 'M4 8H20M4 16H20M16 3L8 21',
-      '/ode' => 'M4 4V20H20M7 7C7 14 13 16 19 16',
-      '/signals' => 'M3 10V14M7.5 6V18M12 3V21M16.5 8V16M21 10V14',
-      '/data-analysis' => 'M4 4V20H20M7 15L11 9L15 12L20 5',
-      '/statistics' => 'M4 19V13H8V19M10 19V5H14V19M16 19V9H20V19M3 19H21',
-      '/linear-algebra' =>
-        'M7 4H4V20H7M17 4H20V20H17M9 9H10M14 9H15M9 15H10M14 15H15',
-      '/tools' => 'M3 8H20L15 3M21 16H4L9 21',
-      '/advanced-tools' =>
-        'M9 3H15M10 3V9L4 19Q3 21 6 21H18Q21 21 20 19L14 9V3M7 14H17',
-      '/history' => 'M3 11A9 9 0 1 1 5 18M3 5V11H9M12 7V12L16 14',
-      '/settings' => 'M4 6H8M12 6H20M4 12H14M18 12H20M4 18H6M10 18H20M10 4V8M16 10V14M8 16V20',
-      _ => 'M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z',
-    }, role: g.GlyphRole.line),
-  ]);
+  g.Glyph get glyph => icon;
 }

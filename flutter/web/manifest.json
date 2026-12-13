@@ -3,9 +3,9 @@
   "short_name": "SuperCalculator",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#2B0A18",
-  "theme_color": "#FF2E63",
-  "description": "A cross-platform scientific calculator.",
+  "background_color": "#101729",
+  "theme_color": "#155847",
+  "description": "普通与科学计算、智能输入、函数绘图 · SuperCalculator 8.0.0",
   "orientation": "any",
   "prefer_related_applications": false,
   "icons": [
@@ -31,5 +31,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "version": "8.0.0"
 }

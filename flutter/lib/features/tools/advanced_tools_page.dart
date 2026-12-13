@@ -1,3 +1,7 @@
+import '../../l10n/math_strings.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../core/ui/dial.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -125,13 +129,10 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
   @override
   Widget build(BuildContext context) {
     return FeaturePageFrame(
-      title: nextEraText(context, 'Advanced tools', '高级工具'),
-      icon: Icons.science_outlined,
-      subtitle: nextEraText(
-        context,
-        'Complex numbers, number theory, distributions, finance and custom functions share the same replaceable computation layer.',
-        '复数、数论、分布、金融和自定义函数共用可替换的计算层。',
-      ),
+      title: AppLocalizations.of(context).uiAdvancedTools,
+      icon: Dial.science,
+      subtitle: AppLocalizations.of(context)
+          .uiComplexNumbersNumberTheoryDistributionsFinanceAnd,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -163,17 +164,20 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
 
   Widget _complexCard(BuildContext context) {
     return FeatureCard(
-      title: nextEraText(context, 'Complex numbers', '复数'),
-      icon: Icons.blur_circular,
+      title: AppLocalizations.of(context).uiComplexNumbers,
+      icon: Dial.blurCircular,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           FormRow(
             children: <Widget>[
-              _numberField(_real, 'z₁ real', 'z₁ 实部'),
-              _numberField(_imaginary, 'z₁ imag', 'z₁ 虚部'),
-              _numberField(_real2, 'z₂ real', 'z₂ 实部'),
-              _numberField(_imaginary2, 'z₂ imag', 'z₂ 虚部'),
+              _numberField(_real, AppLocalizations.of(context).inputZReal),
+              _numberField(_imaginary, AppLocalizations.of(context).inputZImag),
+              _numberField(_real2, AppLocalizations.of(context).inputZReal1),
+              _numberField(
+                _imaginary2,
+                AppLocalizations.of(context).inputZImag1,
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -182,7 +186,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
               WorkbenchChoice<String>(
                 initialValue: _complexOperation,
                 decoration: InputDecoration(
-                  labelText: nextEraText(context, 'Operation', '运算'),
+                  labelText: AppLocalizations.of(context).uiOperation,
                 ),
                 items:
                     <String>[
@@ -200,8 +204,12 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                           'conjugate',
                         ]
                         .map(
-                          (value) =>
-                              WorkbenchOption(value: value, child: Text(value)),
+                          (value) => WorkbenchOption(
+                            value: value,
+                            child: Text(
+                              AppLocalizations.of(context).mathTerm(value),
+                            ),
+                          ),
                         )
                         .toList(growable: false),
                 onChanged: (value) =>
@@ -209,15 +217,15 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
               ),
               p.FilledButton.icon(
                 onPressed: _busy ? null : _calculateComplex,
-                icon: const Icon(Icons.calculate_outlined),
-                label: Text(nextEraText(context, 'Calculate', '计算')),
+                icon: const DialIcon(Dial.calculate),
+                label: Text(AppLocalizations.of(context).uiCalculate),
               ),
             ],
           ),
           if (_complexResult != null) ...<Widget>[
             const SizedBox(height: 12),
             SelectableText(
-              _complexResult!,
+              AppLocalizations.of(context).mathOutput(_complexResult!),
               style: const TextStyle(fontFamily: 'monospace'),
             ),
           ],
@@ -228,20 +236,20 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
 
   Widget _numberTheoryCard(BuildContext context) {
     return FeatureCard(
-      title: nextEraText(context, 'Number theory and bitwise', '数论与位运算'),
-      icon: Icons.numbers,
+      title: AppLocalizations.of(context).uiNumberTheoryAndBitwise,
+      icon: Dial.numbers,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           FormRow(
             children: <Widget>[
-              _numberField(_integer, 'n', 'n'),
-              _numberField(_integer2, 'm', 'm'),
-              _numberField(_modulus, 'modulus', '模数'),
+              _numberField(_integer, AppLocalizations.of(context).inputN),
+              _numberField(_integer2, AppLocalizations.of(context).inputM),
+              _numberField(_modulus, AppLocalizations.of(context).inputModulus),
               WorkbenchChoice<String>(
                 initialValue: _integerOperation,
                 decoration: InputDecoration(
-                  labelText: nextEraText(context, 'Operation', '运算'),
+                  labelText: AppLocalizations.of(context).uiOperation,
                 ),
                 items:
                     <String>[
@@ -260,8 +268,12 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                           'bitwise shr',
                         ]
                         .map(
-                          (value) =>
-                              WorkbenchOption(value: value, child: Text(value)),
+                          (value) => WorkbenchOption(
+                            value: value,
+                            child: Text(
+                              AppLocalizations.of(context).mathTerm(value),
+                            ),
+                          ),
                         )
                         .toList(growable: false),
                 onChanged: (value) =>
@@ -270,7 +282,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
               WorkbenchChoice<int>(
                 initialValue: _bitwiseWidth,
                 decoration: InputDecoration(
-                  labelText: nextEraText(context, 'Bit width', '位宽'),
+                  labelText: AppLocalizations.of(context).uiBitWidth,
                 ),
                 items: <int>[8, 16, 32]
                     .map(
@@ -288,13 +300,13 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           const SizedBox(height: 12),
           p.FilledButton.icon(
             onPressed: _busy ? null : _calculateInteger,
-            icon: const Icon(Icons.functions),
-            label: Text(nextEraText(context, 'Run number theory', '运行数论运算')),
+            icon: const DialIcon(Dial.functions),
+            label: Text(AppLocalizations.of(context).uiRunNumberTheory),
           ),
           if (_integerResult != null) ...<Widget>[
             const SizedBox(height: 12),
             SelectableText(
-              _integerResult!,
+              AppLocalizations.of(context).mathOutput(_integerResult!),
               style: const TextStyle(fontFamily: 'monospace'),
             ),
           ],
@@ -306,8 +318,8 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
   Widget _distributionCard(BuildContext context) {
     final result = _distributionResult;
     return FeatureCard(
-      title: nextEraText(context, 'Probability distributions', '概率分布'),
-      icon: Icons.stacked_bar_chart,
+      title: AppLocalizations.of(context).uiProbabilityDistributions,
+      icon: Dial.stackedBarChart,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -316,28 +328,31 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
               WorkbenchChoice<String>(
                 initialValue: _distribution,
                 decoration: InputDecoration(
-                  labelText: nextEraText(context, 'Distribution', '分布'),
+                  labelText: AppLocalizations.of(context).uiDistribution,
                 ),
                 items:
                     <String>['normal', 't', 'chi2', 'f', 'binomial', 'poisson']
                         .map(
-                          (value) =>
-                              WorkbenchOption(value: value, child: Text(value)),
+                          (value) => WorkbenchOption(
+                            value: value,
+                            child: Text(
+                              AppLocalizations.of(context).mathTerm(value),
+                            ),
+                          ),
                         )
                         .toList(growable: false),
                 onChanged: (value) =>
                     setState(() => _distribution = value ?? 'normal'),
               ),
-              _numberField(_distributionX, 'x / probability', 'x / 概率'),
+              _numberField(
+                _distributionX,
+                AppLocalizations.of(context).inputXProbability,
+              ),
               WorkbenchField(
                 controller: _distributionParameter,
                 decoration: InputDecoration(
-                  labelText: nextEraText(context, 'Parameters', '参数'),
-                  helperText: nextEraText(
-                    context,
-                    'normal: μ,σ; t: ν; binomial: n,p',
-                    'normal：μ,σ；t：ν；二项：n,p',
-                  ),
+                  labelText: AppLocalizations.of(context).uiParameters,
+                  helperText: AppLocalizations.of(context).uiNormalTBinomialNP,
                 ),
               ),
             ],
@@ -345,19 +360,15 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           const SizedBox(height: 12),
           p.FilledButton.icon(
             onPressed: _busy ? null : _calculateDistribution,
-            icon: const Icon(Icons.area_chart),
-            label: Text(
-              nextEraText(
-                context,
-                'Evaluate PDF / CDF / PPF',
-                '计算 PDF / CDF / PPF',
-              ),
-            ),
+            icon: const DialIcon(Dial.areaChart),
+            label: Text(AppLocalizations.of(context).uiEvaluatePdfCdfPpf),
           ),
           if (result != null) ...<Widget>[
             const SizedBox(height: 12),
             SelectableText(
-              'pdf = ${_format(result.pdf)}\ncdf = ${_format(result.cdf)}\nppf(input) = ${_format(result.ppf)}',
+              AppLocalizations.of(context).mathOutput(
+                'pdf = ${_format(result.pdf)}\ncdf = ${_format(result.cdf)}\nppf(input) = ${_format(result.ppf)}',
+              ),
               style: const TextStyle(fontFamily: 'monospace'),
             ),
           ],
@@ -368,15 +379,15 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
 
   Widget _financeCard(BuildContext context) {
     return FeatureCard(
-      title: nextEraText(context, 'Finance', '金融计算'),
-      icon: Icons.account_balance,
+      title: AppLocalizations.of(context).uiFinance,
+      icon: Dial.accountBalance,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           WorkbenchChoice<String>(
             initialValue: _financeOperation,
             decoration: InputDecoration(
-              labelText: nextEraText(context, 'Operation', '运算'),
+              labelText: AppLocalizations.of(context).uiOperation,
             ),
             items:
                 <String>[
@@ -391,7 +402,9 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                     .map(
                       (value) => WorkbenchOption<String>(
                         value: value,
-                        child: Text(value),
+                        child: Text(
+                          AppLocalizations.of(context).mathTerm(value),
+                        ),
                       ),
                     )
                     .toList(growable: false),
@@ -401,47 +414,72 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           const SizedBox(height: 12),
           FormRow(
             children: <Widget>[
-              _numberField(_financePrincipal, 'Principal / face', '本金 / 面值'),
-              _numberField(_financeRate, 'Annual / market rate', '年利率 / 市场利率'),
-              _numberField(_financePeriods, 'Periods / life', '期数 / 年限'),
-              _numberField(_financeCompounds, 'Compounds/year', '每年复利次数'),
-              _numberField(_financeYears, 'Years', '年数'),
+              _numberField(
+                _financePrincipal,
+                AppLocalizations.of(context).inputPrincipalFace,
+              ),
+              _numberField(
+                _financeRate,
+                AppLocalizations.of(context).inputAnnualMarketRate,
+              ),
+              _numberField(
+                _financePeriods,
+                AppLocalizations.of(context).inputPeriodsLife,
+              ),
+              _numberField(
+                _financeCompounds,
+                AppLocalizations.of(context).inputCompoundsYear,
+              ),
+              _numberField(
+                _financeYears,
+                AppLocalizations.of(context).inputYears,
+              ),
             ],
           ),
           const SizedBox(height: 12),
           FormRow(
             children: <Widget>[
-              _numberField(_financeCashFlows, 'Cash flows', '现金流'),
-              _numberField(_financeSalvage, 'Salvage value', '残值'),
-              _numberField(_financeYear, 'Year', '年份'),
-              _numberField(_financeCoupon, 'Coupon rate', '票面利率'),
-              _numberField(_financeMarket, 'Bond market rate', '债券市场利率'),
+              _numberField(
+                _financeCashFlows,
+                AppLocalizations.of(context).inputCashFlows,
+              ),
+              _numberField(
+                _financeSalvage,
+                AppLocalizations.of(context).inputSalvageValue,
+              ),
+              _numberField(
+                _financeYear,
+                AppLocalizations.of(context).inputYear,
+              ),
+              _numberField(
+                _financeCoupon,
+                AppLocalizations.of(context).inputCouponRate,
+              ),
+              _numberField(
+                _financeMarket,
+                AppLocalizations.of(context).inputBondMarketRate,
+              ),
               _numberField(
                 _financeContribution,
-                'Monthly contribution',
-                '每月投入',
+                AppLocalizations.of(context).inputMonthlyContribution,
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            nextEraText(
-              context,
-              'Cash flows use comma-separated values, for example -1000,300,400,500.',
-              '现金流使用逗号分隔，例如 -1000,300,400,500。',
-            ),
+            AppLocalizations.of(context).uiCashFlowsUseCommaSeparatedValuesFor,
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
           p.FilledButton.icon(
             onPressed: _busy ? null : _calculateFinance,
-            icon: const Icon(Icons.payments_outlined),
-            label: Text(nextEraText(context, 'Calculate', '计算')),
+            icon: const DialIcon(Dial.payments),
+            label: Text(AppLocalizations.of(context).uiCalculate),
           ),
           if (_financeResult != null) ...<Widget>[
             const SizedBox(height: 12),
             SelectableText(
-              _financeResult!,
+              AppLocalizations.of(context).mathOutput(_financeResult!),
               style: const TextStyle(fontFamily: 'monospace'),
             ),
           ],
@@ -452,15 +490,15 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
 
   Widget _probabilityCard(BuildContext context) {
     return FeatureCard(
-      title: nextEraText(context, 'Probability', '概率计算'),
-      icon: Icons.percent,
+      title: AppLocalizations.of(context).uiProbability,
+      icon: Dial.percent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           WorkbenchChoice<String>(
             initialValue: _probabilityOperation,
             decoration: InputDecoration(
-              labelText: nextEraText(context, 'Operation', '运算'),
+              labelText: AppLocalizations.of(context).uiOperation,
             ),
             items:
                 <String>[
@@ -475,7 +513,9 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                     .map(
                       (value) => WorkbenchOption<String>(
                         value: value,
-                        child: Text(value),
+                        child: Text(
+                          AppLocalizations.of(context).mathTerm(value),
+                        ),
                       ),
                     )
                     .toList(growable: false),
@@ -485,27 +525,32 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           const SizedBox(height: 12),
           FormRow(
             children: <Widget>[
-              _numberField(_probabilityN, 'n', 'n'),
-              _numberField(_probabilityR, 'r / k', 'r / k'),
-              _numberField(_probabilityA, 'P(A) / prior', 'P(A) / 先验'),
-              _numberField(_probabilityB, 'P(B) / likelihood', 'P(B) / 似然'),
+              _numberField(_probabilityN, AppLocalizations.of(context).inputN),
+              _numberField(_probabilityR, AppLocalizations.of(context).inputRK),
+              _numberField(
+                _probabilityA,
+                AppLocalizations.of(context).inputPAPrior,
+              ),
+              _numberField(
+                _probabilityB,
+                AppLocalizations.of(context).inputPBLikelihood,
+              ),
               _numberField(
                 _probabilityIntersection,
-                'P(A and B) / evidence',
-                'P(A 且 B) / 证据',
+                AppLocalizations.of(context).inputPAAndBEvidence,
               ),
             ],
           ),
           const SizedBox(height: 12),
           p.FilledButton.icon(
             onPressed: _busy ? null : _calculateProbability,
-            icon: const Icon(Icons.calculate_outlined),
-            label: Text(nextEraText(context, 'Calculate probability', '计算概率')),
+            icon: const DialIcon(Dial.calculate),
+            label: Text(AppLocalizations.of(context).uiCalculateProbability),
           ),
           if (_probabilityResult != null) ...<Widget>[
             const SizedBox(height: 12),
             SelectableText(
-              _probabilityResult!,
+              AppLocalizations.of(context).mathOutput(_probabilityResult!),
               style: const TextStyle(fontFamily: 'monospace'),
             ),
           ],
@@ -516,20 +561,26 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
 
   Widget _calendarCard(BuildContext context) {
     return FeatureCard(
-      title: nextEraText(context, 'Calendar', '万年历'),
-      icon: Icons.calendar_month,
+      title: AppLocalizations.of(context).uiCalendar,
+      icon: Dial.calendarMonth,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           WorkbenchChoice<String>(
             initialValue: _calendarOperation,
             decoration: InputDecoration(
-              labelText: nextEraText(context, 'Operation', '运算'),
+              labelText: AppLocalizations.of(context).uiOperation,
             ),
             items: <String>['weekday', 'difference', 'add']
                 .map(
-                  (value) =>
-                      WorkbenchOption<String>(value: value, child: Text(value)),
+                  (value) => WorkbenchOption<String>(
+                    value: value,
+                    child: Text(
+                      value == 'add'
+                          ? AppLocalizations.of(context).calendarAdd
+                          : AppLocalizations.of(context).mathTerm(value),
+                    ),
+                  ),
                 )
                 .toList(growable: false),
             onChanged: (value) =>
@@ -541,30 +592,33 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
               WorkbenchField(
                 controller: _calendarDate,
                 decoration: InputDecoration(
-                  labelText: nextEraText(context, 'Date', '日期'),
+                  labelText: AppLocalizations.of(context).uiDate,
                   hintText: 'YYYY-MM-DD',
                 ),
               ),
               WorkbenchField(
                 controller: _calendarDate2,
                 decoration: InputDecoration(
-                  labelText: nextEraText(context, 'Second date', '第二个日期'),
+                  labelText: AppLocalizations.of(context).uiSecondDate,
                   hintText: 'YYYY-MM-DD',
                 ),
               ),
-              _numberField(_calendarDays, 'Days', '天数'),
+              _numberField(
+                _calendarDays,
+                AppLocalizations.of(context).inputDays,
+              ),
             ],
           ),
           const SizedBox(height: 12),
           p.FilledButton.icon(
             onPressed: _busy ? null : _calculateCalendar,
-            icon: const Icon(Icons.event_available_outlined),
-            label: Text(nextEraText(context, 'Calculate date', '计算日期')),
+            icon: const DialIcon(Dial.eventAvailable),
+            label: Text(AppLocalizations.of(context).uiCalculateDate),
           ),
           if (_calendarResult != null) ...<Widget>[
             const SizedBox(height: 12),
             SelectableText(
-              _calendarResult!,
+              AppLocalizations.of(context).mathOutput(_calendarResult!),
               style: const TextStyle(fontFamily: 'monospace'),
             ),
           ],
@@ -575,24 +629,16 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
 
   Widget _customFunctionCard(BuildContext context) {
     return FeatureCard(
-      title: nextEraText(
-        context,
-        'Custom functions and table seed',
-        '自定义函数与函数表',
-      ),
-      icon: Icons.functions,
+      title: AppLocalizations.of(context).uiCustomFunctionsAndTableSeed,
+      icon: Dial.functions,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           WorkbenchField(
             controller: _customDefinitions,
             decoration: InputDecoration(
-              labelText: nextEraText(context, 'Definitions', '定义'),
-              helperText: nextEraText(
-                context,
-                'Use f=x^2+1; g=sin(x)',
-                '使用 f=x^2+1；g=sin(x)',
-              ),
+              labelText: AppLocalizations.of(context).uiDefinitions,
+              helperText: AppLocalizations.of(context).uiUseFX21GSin,
             ),
             style: const TextStyle(fontFamily: 'monospace'),
           ),
@@ -600,49 +646,44 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           WorkbenchField(
             controller: _customExpression,
             decoration: InputDecoration(
-              labelText: nextEraText(context, 'Expression', '表达式'),
+              labelText: AppLocalizations.of(context).expression,
             ),
             style: const TextStyle(fontFamily: 'monospace'),
           ),
           const SizedBox(height: 12),
           p.FilledButton.icon(
             onPressed: _busy ? null : _evaluateCustom,
-            icon: const Icon(Icons.play_arrow),
-            label: Text(
-              nextEraText(context, 'Evaluate custom function', '计算自定义函数'),
-            ),
+            icon: const DialIcon(Dial.playArrow),
+            label: Text(AppLocalizations.of(context).uiEvaluateCustomFunction),
           ),
           if (_customResult != null) ...<Widget>[
             const SizedBox(height: 12),
             SelectableText(
-              _customResult!,
+              AppLocalizations.of(context).mathOutput(_customResult!),
               style: const TextStyle(fontFamily: 'monospace'),
             ),
           ],
           const SizedBox(height: 20),
           Text(
-            nextEraText(context, 'Function table', '函数表'),
+            AppLocalizations.of(context).uiFunctionTable,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
           WorkbenchField(
             controller: _tableExpression,
             decoration: InputDecoration(
-              labelText: nextEraText(context, 'f(x)', 'f(x)'),
-              helperText: nextEraText(
-                context,
-                'Generate a CSV-ready numeric table for plotting or export.',
-                '生成可用于绘图或导出的 CSV 数值表。',
-              ),
+              labelText: AppLocalizations.of(context).uiFX,
+              helperText: AppLocalizations.of(context)
+                  .uiGenerateACsvReadyNumericTableFor,
             ),
             style: const TextStyle(fontFamily: 'monospace'),
           ),
           const SizedBox(height: 8),
           FormRow(
             children: <Widget>[
-              _numberField(_tableStart, 'Start', '起点'),
-              _numberField(_tableEnd, 'End', '终点'),
-              _numberField(_tableRows, 'Rows', '行数'),
+              _numberField(_tableStart, AppLocalizations.of(context).uiStart),
+              _numberField(_tableEnd, AppLocalizations.of(context).uiEnd),
+              _numberField(_tableRows, AppLocalizations.of(context).inputRows),
             ],
           ),
           const SizedBox(height: 8),
@@ -652,8 +693,8 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             children: <Widget>[
               p.OutlinedButton.icon(
                 onPressed: _busy ? null : _buildFunctionTable,
-                icon: const Icon(Icons.table_chart_outlined),
-                label: Text(nextEraText(context, 'Generate table', '生成函数表')),
+                icon: const DialIcon(Dial.tableChart),
+                label: Text(AppLocalizations.of(context).uiGenerateTable),
               ),
               p.OutlinedButton.icon(
                 onPressed: _tableResult == null
@@ -666,21 +707,21 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                nextEraText(context, 'CSV copied.', 'CSV 已复制。'),
+                                AppLocalizations.of(context).uiCsvCopied,
                               ),
                             ),
                           );
                         }
                       },
-                icon: const Icon(Icons.copy_outlined),
-                label: Text(nextEraText(context, 'Copy CSV', '复制 CSV')),
+                icon: const DialIcon(Dial.copy),
+                label: Text(AppLocalizations.of(context).uiCopyCsv),
               ),
             ],
           ),
           if (_tableResult != null) ...<Widget>[
             const SizedBox(height: 12),
             SelectableText(
-              _tableResult!,
+              AppLocalizations.of(context).mathOutput(_tableResult!),
               style: const TextStyle(fontFamily: 'monospace'),
             ),
           ],
@@ -689,10 +730,10 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
     );
   }
 
-  Widget _numberField(TextEditingController controller, String en, String zh) {
+  Widget _numberField(TextEditingController controller, String label) {
     return WorkbenchField(
       controller: controller,
-      decoration: InputDecoration(labelText: nextEraText(context, en, zh)),
+      decoration: InputDecoration(labelText: label),
       keyboardType: const TextInputType.numberWithOptions(
         decimal: true,
         signed: true,
@@ -707,7 +748,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
       double.tryParse(_real2.text),
       double.tryParse(_imaginary2.text),
     ];
-    if (values.any((value) => value == null)) {
+    if (values.any((value) => value == null || !value.isFinite)) {
       return _showError('Enter four finite complex components.');
     }
     await _runBusy(
@@ -781,7 +822,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
 
   Future<void> _calculateDistribution() async {
     final x = double.tryParse(_distributionX.text.trim());
-    if (x == null) {
+    if (x == null || !x.isFinite) {
       return _showError('Enter x or a probability.');
     }
     final values = _distributionParameter.text
@@ -789,7 +830,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
         .where((value) => value.isNotEmpty)
         .map(double.tryParse)
         .toList();
-    if (values.any((value) => value == null)) {
+    if (values.any((value) => value == null || !value.isFinite)) {
       return _showError('Parameters must be numeric.');
     }
     final parameters = switch (_distribution) {

@@ -42,7 +42,7 @@ jobs:
         working-directory: flutter
         run: flutter gen-l10n
 
-      - name: Build Flutter Web v6.0.0
+      - name: Build Flutter Web v8.0.0
         working-directory: flutter
         run: flutter build web --release --no-web-resources-cdn --base-href "${{ steps.pages.outputs.base_path }}/"
 

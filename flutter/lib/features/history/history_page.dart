@@ -1,3 +1,7 @@
+import '../../l10n/math_strings.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../core/ui/dial.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -27,27 +31,19 @@ class HistoryPage extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return FeaturePageFrame(
-      title: nextEraText(context, 'History', '历史记录'),
-      icon: Icons.history_rounded,
+      title: AppLocalizations.of(context).uiHistory,
+      icon: Dial.history,
       subtitle: settings.autoSaveHistory
-          ? nextEraText(
-              context,
-              'Up to ${settings.historyLimit} results are kept on this device.',
-              '本设备最多保留 ${settings.historyLimit} 条结果。',
-            )
-          : nextEraText(
-              context,
-              'Recording is off — nothing new is stored.',
-              '已关闭记录 —— 不会保存新的结果。',
-            ),
+          ? AppLocalizations.of(context).historyLimitText(settings.historyLimit)
+          : AppLocalizations.of(context).uiRecordingIsOffNothingNewIsStored,
       actions: <Widget>[
         AppTooltip(
-          message: nextEraText(context, 'Copy JSON', '复制 JSON'),
+          message: AppLocalizations.of(context).uiCopyJson,
           child: p.IconButton(
             onPressed: entries.isEmpty
                 ? null
                 : () => copyToClipboard(context, controller.exportJson()),
-            icon: const Icon(Icons.data_object_rounded),
+            icon: const DialIcon(Dial.dataObject),
           ),
         ),
       ],
@@ -59,18 +55,12 @@ class HistoryPage extends ConsumerWidget {
               color: scheme.tertiaryContainer.withValues(alpha: 0.55),
               child: Row(
                 children: <Widget>[
-                  Icon(
-                    Icons.pause_circle_outline_rounded,
-                    color: scheme.onTertiaryContainer,
-                  ),
+                  DialIcon(Dial.pauseCircle, color: scheme.onTertiaryContainer),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      nextEraText(
-                        context,
-                        'Automatic recording is disabled in Settings › Input.',
-                        '自动记录已在“设置 › 输入”中关闭。',
-                      ),
+                      AppLocalizations.of(context)
+                          .uiAutomaticRecordingIsDisabledInSettingsInput,
                       style: Theme.of(context).textTheme.bodyMedium
                           ?.copyWith(color: scheme.onTertiaryContainer),
                     ),
@@ -81,34 +71,27 @@ class HistoryPage extends ConsumerWidget {
             SizedBox(height: tokens.cardGap),
           ],
           FeatureCard(
-            title: nextEraText(context, 'Recent calculations', '最近计算'),
-            icon: Icons.list_alt_rounded,
+            title: AppLocalizations.of(context).uiRecentCalculations,
+            icon: Dial.listAlt,
             child: entries.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(vertical: 28),
                     child: Column(
                       children: <Widget>[
-                        Icon(
-                          Icons.history_toggle_off_rounded,
+                        DialIcon(
+                          Dial.historyToggleOff,
                           size: 44,
                           color: scheme.outline,
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          nextEraText(
-                            context,
-                            'No calculations yet.',
-                            '暂无计算记录。',
-                          ),
+                          AppLocalizations.of(context).uiNoCalculationsYet,
                           style: Theme.of(context).textTheme.bodyLarge,
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          nextEraText(
-                            context,
-                            'Evaluate a plot or an expression to fill this list.',
-                            '计算一个表达式或绘图后，这里就会出现记录。',
-                          ),
+                          AppLocalizations.of(context)
+                              .uiEvaluateAPlotOrAnExpressionTo,
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: scheme.onSurfaceVariant),
@@ -142,30 +125,26 @@ class HistoryPage extends ConsumerWidget {
                 onPressed: entries.isEmpty
                     ? null
                     : () => copyToClipboard(context, controller.exportCsv()),
-                icon: const Icon(Icons.grid_on_rounded),
-                label: Text(nextEraText(context, 'Copy CSV', '复制 CSV')),
+                icon: const DialIcon(Dial.gridOn),
+                label: Text(AppLocalizations.of(context).uiCopyCsv),
               ),
               p.OutlinedButton.icon(
                 onPressed: entries.isEmpty
                     ? null
                     : () => copyToClipboard(context, controller.exportJson()),
-                icon: const Icon(Icons.data_object_rounded),
-                label: Text(nextEraText(context, 'Copy JSON', '复制 JSON')),
+                icon: const DialIcon(Dial.dataObject),
+                label: Text(AppLocalizations.of(context).uiCopyJson),
               ),
               p.TextButton.icon(
                 onPressed: entries.isEmpty ? null : controller.clear,
-                icon: const Icon(Icons.delete_sweep_rounded),
-                label: Text(nextEraText(context, 'Clear history', '清空历史')),
+                icon: const DialIcon(Dial.deleteSweep),
+                label: Text(AppLocalizations.of(context).uiClearHistory),
               ),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            nextEraText(
-              context,
-              'Storage is best-effort; private browsing or restricted profiles may keep history session-only.',
-              '存储采用尽力而为策略；隐私浏览或受限配置可能只保留当前会话。',
-            ),
+            AppLocalizations.of(context).uiStorageIsBestEffortPrivateBrowsingOr,
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -208,7 +187,7 @@ class _HistoryRow extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 minHeight: 76,
                 title: Text(
-                  entry.expression,
+                  AppLocalizations.of(context).historyTitle(entry.expression),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -220,7 +199,7 @@ class _HistoryRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      entry.result,
+                      AppLocalizations.of(context).mathOutput(entry.result),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -229,14 +208,14 @@ class _HistoryRow extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${entry.backend} · $stamp',
+                      '${AppLocalizations.of(context).backendTitle(entry.backend)} · $stamp',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+                trailing: const DialIcon(Dial.chevronRight, size: 18),
               ),
             ),
           ),
@@ -244,17 +223,17 @@ class _HistoryRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               p.IconButton(
-                tooltip: nextEraText(context, 'Copy result', '复制结果'),
+                tooltip: AppLocalizations.of(context).pocketCopy,
                 onPressed: () => copyToClipboard(
                   context,
                   '${entry.expression} = ${entry.result}',
                 ),
-                icon: const Icon(Icons.content_copy_rounded, size: 18),
+                icon: const DialIcon(Dial.contentCopy, size: 18),
               ),
               p.IconButton(
-                tooltip: nextEraText(context, 'Delete entry', '删除该条'),
+                tooltip: AppLocalizations.of(context).uiDeleteEntry,
                 onPressed: onRemove,
-                icon: const Icon(Icons.close_rounded, size: 18),
+                icon: const DialIcon(Dial.close, size: 18),
               ),
             ],
           ),
@@ -271,16 +250,22 @@ class _HistoryDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FeaturePageFrame(
-      title: nextEraText(context, 'Calculation', '计算详情'),
+      title: AppLocalizations.of(context).uiCalculation,
       subtitle:
-          '${entry.backend} · ${HistoryPage._formatTimestamp(entry.createdAt)}',
-      icon: Icons.history_rounded,
+          '${AppLocalizations.of(context).backendTitle(entry.backend)} · ${HistoryPage._formatTimestamp(entry.createdAt)}',
+      icon: Dial.history,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final data in [
-            (nextEraText(context, 'Expression', '表达式'), entry.expression),
-            (nextEraText(context, 'Result', '结果'), entry.result),
+            (
+              AppLocalizations.of(context).expression,
+              AppLocalizations.of(context).historyTitle(entry.expression),
+            ),
+            (
+              AppLocalizations.of(context).result,
+              AppLocalizations.of(context).mathOutput(entry.result),
+            ),
           ]) ...[
             AppCard(
               child: Column(
@@ -298,7 +283,7 @@ class _HistoryDetail extends StatelessWidget {
                         tooltip: MaterialLocalizations.of(context)
                             .copyButtonLabel,
                         onPressed: () => copyToClipboard(context, data.$2),
-                        icon: const Icon(Icons.content_copy_rounded),
+                        icon: const DialIcon(Dial.contentCopy),
                       ),
                     ],
                   ),

@@ -207,6 +207,14 @@ abstract final class ExpressionIntelligence {
     '≠': '!=',
     '！': '!',
     '。': '.',
+    '．': '.',
+    '％': '%',
+    '：': ':',
+    '∕': '/',
+    '∙': '*',
+    '⋅': '*',
+    '✕': '*',
+    '⁻': '-',
     'π': 'pi',
     'Π': 'pi',
     'τ': 'tau',
@@ -219,36 +227,79 @@ abstract final class ExpressionIntelligence {
     '¹': '^1',
   };
 
+  /// Presentational equivalents are safe on paste; contradictory grouping is
+  /// not. Retain a mismatched pair until the editor confirms one correction.
+  static int? conflictingBracket(String text) {
+    const pairs = {
+      '(': ')',
+      '[': ']',
+      '{': '}',
+      '（': '）',
+      '【': '】',
+      '［': '］',
+      '｛': '｝',
+    };
+    final opens = <String>[];
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if (pairs.containsKey(c)) {
+        opens.add(c);
+      } else if (pairs.containsValue(c)) {
+        if (opens.isEmpty || pairs[opens.removeLast()] != c) return i;
+      }
+    }
+    return null;
+  }
+
+  static String normalizePaste(String text) {
+    if (conflictingBracket(text) != null) return text;
+    return normalizeUnicode(text);
+  }
+
+  static final _indices = RegExp(r'[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+');
+  static final _wide = RegExp(r'[０-９Ａ-Ｚａ-ｚ]');
+  static final _radicand = RegExp(
+    r'(?:[0-9]+(?:\.[0-9]+)?|[A-Za-z_][A-Za-z0-9_]*)',
+  );
+
   /// Converts full-width Chinese punctuation, Unicode math operators,
   /// superscripts, square root signs, and `**` into clean canonical ASCII
   /// math syntax without breaking valid expressions.
   static String normalizeUnicode(String raw) {
     if (raw.isEmpty) return raw;
+    raw = raw.replaceAllMapped(
+      _wide,
+      (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0xfee0),
+    );
+    raw = raw.replaceAllMapped(_indices, (m) {
+      const digits = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+      final index = m[0]!;
+      final value = index
+          .split('')
+          .map(
+            (c) => c == '⁻'
+                ? '-'
+                : c == '⁺'
+                ? '+'
+                : digits.indexOf(c).toString(),
+          )
+          .join();
+      return value.startsWith('-') || value.startsWith('+')
+          ? '^($value)'
+          : '^$value';
+    });
     final buffer = StringBuffer();
     for (var i = 0; i < raw.length; i++) {
       final ch = raw[i];
-      final code = ch.codeUnitAt(0);
-      // Full-width ASCII digits and letters (0xFF10..0xFF5A)
-      if (code >= 0xFF10 && code <= 0xFF19) {
-        buffer.writeCharCode(code - 0xFEE0);
-        continue;
-      }
-      if ((code >= 0xFF21 && code <= 0xFF3A) ||
-          (code >= 0xFF41 && code <= 0xFF5A)) {
-        buffer.writeCharCode(code - 0xFEE0);
-        continue;
-      }
       if (ch == '√') {
         // Handle √(expr) or √x or √2
         if (i + 1 < raw.length && (raw[i + 1] == '(' || raw[i + 1] == '（')) {
           buffer.write('sqrt');
         } else {
-          final rest = raw.substring(i + 1);
-          final match = RegExp(r'^([0-9]+(?:\.[0-9]+)?|[A-Za-z_][A-Za-z0-9_]*)')
-              .firstMatch(rest);
+          final match = _radicand.matchAsPrefix(raw, i + 1);
           if (match != null) {
-            buffer.write('sqrt(${match.group(1)})');
-            i += match.group(1)!.length;
+            buffer.write('sqrt(${match.group(0)})');
+            i += match.group(0)!.length;
           } else {
             buffer.write('sqrt(');
           }
@@ -432,6 +483,20 @@ abstract final class ExpressionIntelligence {
     double sampleX = 0,
     double sampleY = 0,
   }) {
+    if (raw.length > 2048) {
+      return ExpressionAnalysis(
+        raw: raw,
+        normalized: '',
+        isEmpty: false,
+        isValid: false,
+        isBalanced: false,
+        unclosedBrackets: 0,
+        hasTrailingOperator: false,
+        suggestions: const [],
+        errorMessageZh: '表达式最多 2048 个字符。',
+        errorMessageEn: 'Maximum length: 2048 characters.',
+      );
+    }
     final trimmed = raw.trim();
     if (trimmed.isEmpty) {
       return const ExpressionAnalysis(
@@ -808,19 +873,31 @@ abstract final class ExpressionIntelligence {
   }
 
   /// Generates context-aware smart completion chips for the cursor at [offset].
+  static final _prefixCache = <String, List<SmartCompletionItem>>{};
   static List<SmartCompletionItem> completionsFor(
     String text,
     int offset, {
     String mode = 'function',
   }) {
+    if (text.length > 2048) return const [];
     final safeOffset = offset.clamp(0, text.length).toInt();
     final before = text.substring(0, safeOffset);
     final items = <SmartCompletionItem>[];
 
     // Check if user is mid-identifier (e.g. "si", "sq", "lo")
-    final prefixMatch = RegExp(r'([A-Za-z_][A-Za-z0-9_]*)$').firstMatch(before);
-    if (prefixMatch != null) {
-      final prefix = prefixMatch.group(1)!.toLowerCase();
+    // Work backward only through the token under the caret. Cache the
+    // immutable prefix rows; expression text never leaves this isolate.
+    var start = before.length;
+    while (start > 0 && _isIdentPart(before[start - 1])) {
+      start--;
+    }
+    while (start < before.length && _isDigit(before[start])) {
+      start++;
+    }
+    if (start < before.length && before.length - start <= 24) {
+      final prefix = before.substring(start).toLowerCase();
+      final hit = _prefixCache[prefix];
+      if (hit != null) return hit;
       if (!knownVariables.contains(prefix)) {
         final fnMatches =
             knownFunctions
@@ -829,13 +906,13 @@ abstract final class ExpressionIntelligence {
               ..sort();
         for (final fn in fnMatches.take(5)) {
           final arity = functionArity[fn];
-          final twoArg = arity != null && arity.$1 >= 2;
+          final commas = ',' * ((arity?.$1 ?? 1) - 1);
           items.add(
             SmartCompletionItem(
-              label: twoArg ? '$fn(,)' : '$fn()',
-              insertText: twoArg ? '$fn(,)' : '$fn()',
+              label: '$fn($commas)',
+              insertText: '$fn($commas)',
               replaceLength: prefix.length,
-              caretBack: twoArg ? 2 : 1,
+              caretBack: commas.length + 1,
               descriptionZh: _fnDescZh[fn] ?? '函数 $fn',
               descriptionEn: 'Function $fn',
               isHighlight: true,
@@ -856,7 +933,12 @@ abstract final class ExpressionIntelligence {
             ),
           );
         }
-        if (items.isNotEmpty) return items;
+        if (items.isNotEmpty) {
+          if (_prefixCache.length >= 160) {
+            _prefixCache.remove(_prefixCache.keys.first);
+          }
+          return _prefixCache[prefix] = List.unmodifiable(items);
+        }
       }
     }
 
@@ -1167,6 +1249,7 @@ class HighPrecisionDecimal {
   final int scale;
 
   static HighPrecisionDecimal? tryParse(String raw) {
+    if (raw.length > 2048) return null;
     final s = raw.trim();
     if (s.isEmpty) return null;
     final match = RegExp(r'^([+-]?)(\d+)(?:\.(\d+))?$').firstMatch(s);
@@ -1239,99 +1322,12 @@ class HighPrecisionDecimal {
   /// expressions (supporting `+`, `-`, `*`, `/` and parentheses). Returns null
   /// if the expression contains functions or variables.
   static String? tryEvaluateExact(String source) {
+    if (source.length > PocketEngine.maxLength) return null;
     final normalized = ExpressionIntelligence.normalizeUnicode(source.trim());
     if (normalized.isEmpty ||
-        normalized.length > 2048 ||
         !RegExp(r'^[0-9.\s+\-*/()]+$').hasMatch(normalized)) {
       return null;
     }
-    try {
-      final parser = _ExactDecimalParser(normalized);
-      final value = parser.parse();
-      return value.toString();
-    } catch (_) {
-      return null;
-    }
-  }
-}
-
-class _ExactDecimalParser {
-  _ExactDecimalParser(this.source);
-  final String source;
-  int pos = 0;
-
-  HighPrecisionDecimal parse() {
-    final v = _addSub();
-    _skip();
-    if (pos != source.length) {
-      throw const FormatException('无法精确解析');
-    }
-    return v;
-  }
-
-  HighPrecisionDecimal _addSub() {
-    var left = _mulDiv();
-    while (true) {
-      _skip();
-      if (_eat('+')) {
-        left = left + _mulDiv();
-      } else if (_eat('-')) {
-        left = left - _mulDiv();
-      } else {
-        return left;
-      }
-    }
-  }
-
-  HighPrecisionDecimal _mulDiv() {
-    var left = _unary();
-    while (true) {
-      _skip();
-      if (_eat('*')) {
-        left = left * _unary();
-      } else if (_eat('/')) {
-        left = left.divide(_unary(), precision: 28);
-      } else {
-        return left;
-      }
-    }
-  }
-
-  HighPrecisionDecimal _unary() {
-    _skip();
-    if (_eat('+')) return _unary();
-    if (_eat('-')) {
-      final v = _unary();
-      return HighPrecisionDecimal.tryParse('0')! - v;
-    }
-    if (_eat('(')) {
-      final v = _addSub();
-      _skip();
-      if (!_eat(')')) throw const FormatException('缺少右括号');
-      return v;
-    }
-    final start = pos;
-    while (pos < source.length &&
-        ((source.codeUnitAt(pos) >= 48 && source.codeUnitAt(pos) <= 57) ||
-            source[pos] == '.')) {
-      pos++;
-    }
-    final parsed = HighPrecisionDecimal.tryParse(source.substring(start, pos));
-    if (parsed == null) throw const FormatException('无效数字');
-    return parsed;
-  }
-
-  void _skip() {
-    while (pos < source.length && source[pos].trim().isEmpty) {
-      pos++;
-    }
-  }
-
-  bool _eat(String ch) {
-    if (pos < source.length && source[pos] == ch) {
-      pos++;
-      return true;
-    }
-    return false;
+    return PocketEngine.evaluate(normalized).exact?.terminating;
   }
 }

@@ -1,5 +1,11 @@
 # SuperCalculator - Next Era
 
+## 8.0.0 · 普通与科学计算器
+
+从首页打开 **普通计算器**，也可在设置里将它设为启动页。普通键按顺序连算，科学模式按优先级处理；切换不清空表达式。点阵键或 `Ctrl+I` 打开智能输入，用数字、分数与参数槽连续输入，查看局部诊断，再点候选或按 `Alt+1` 确认。新增本地记忆、历史回填、精确分数、统计、位运算及日期工具。修正窄屏设置控件错行和绘图按钮空白。
+
+[功能清单、按键示例、计算边界和复核命令](docs/reports/supercalculator-v8.md) · [Web 入口](https://hotsteel2901.github.io/SuperCalculator_Next-Era/)（显示内容取决于已部署版本；请在关于页核对）。
+
 SuperCalculator 正在迁移为一个统一的、空安全的 Flutter 应用，并通过可替换的
 计算后端复用现有计算核心。项目名、窗口标题、关于页和包元数据统一为
 **SuperCalculator - Next Era**。
@@ -14,7 +20,7 @@ SuperCalculator 正在迁移为一个统一的、空安全的 Flutter 应用，�
 - [Prism 工作台](docs/prism-workbench.md)：使用 FlClash 锁定的真实 `prism_ui`
   0.1.3，窄屏使用底部导航，宽屏使用侧栏。功能卡与真实页面双向转场，支持 Android
   预测性返回、减弱动态、亮暗主题、中英界面和 Web 本地中文字形回退。沿用原有
-  Material 3 Expressive 设计参数，不改计算后端。
+  Material 3 Expressive 设计参数，8.0.0 保留后端契约并优化 Dart 与 C 运算。
 - Android 请使用 **Flutter Platform Builds** 或 `tool/bootstrap_flutter_platforms.sh`。
   单独的旧版 Android APK 工作流打包的是回退版，不含新 Flutter 界面。
 - 全端设置页面：系统/浅色/深色主题选择、Material You 动态取色（Monet）开关

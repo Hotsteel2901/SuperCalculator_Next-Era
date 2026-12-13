@@ -1,3 +1,4 @@
+import 'package:supercalculator_next_era/core/ui/dial.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,7 +31,7 @@ void main() {
         child: Scaffold(
           body: FeaturePageFrame(
             title: 'Plotting',
-            icon: Icons.insights_rounded,
+            icon: Dial.insights,
             subtitle: 'Nine plot modes with adaptive sampling and full curves.',
             child: Column(
               children: <Widget>[

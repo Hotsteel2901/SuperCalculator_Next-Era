@@ -31,6 +31,18 @@ MANIFEST = ANDROID_MAIN / "AndroidManifest.xml"
 SPLASH_THEME = "@style/Theme.SuperCalc.Splash"
 LAUNCH_THEME = "@style/LaunchTheme"
 
+BRAND_RES = ROOT / "android" / "app" / "src" / "main" / "res"
+ICONS = (
+    *(
+        f"mipmap-{scale}/ic_launcher.png"
+        for scale in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+    ),
+    "mipmap-anydpi-v26/ic_launcher.xml",
+    "drawable/ic_launcher_foreground.xml",
+    "drawable/ic_launcher_monochrome.xml",
+    "drawable/ic_launcher_background.xml",
+)
+
 REQUIRED_FILES = (
     "res/values/sc_splash.xml",
     "res/values-v31/sc_splash.xml",
@@ -58,6 +70,11 @@ def copy_resources() -> list[str]:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
         copied.append(str(target.relative_to(ROOT)))
+    for name in ICONS:
+        target = ANDROID_RES / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(BRAND_RES / name, target)
+        copied.append(str(target.relative_to(ROOT)))
     return copied
 
 
@@ -76,6 +93,12 @@ def patch_manifest() -> str:
 
 def check() -> int:
     missing = [name for name in REQUIRED_FILES if not (ANDROID_MAIN / name).is_file()]
+    missing.extend(
+        name
+        for name in ICONS
+        if not (ANDROID_RES / name).is_file()
+        or (ANDROID_RES / name).read_bytes() != (BRAND_RES / name).read_bytes()
+    )
     if missing:
         return fail(
             "missing launch artwork: "

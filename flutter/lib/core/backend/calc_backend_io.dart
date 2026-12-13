@@ -194,10 +194,43 @@ class FfiCalcBackend implements CalcBackend {
   // ABI v2 implements a subset of the Dart language. Route extended syntax
   // (including Gamma factorial and Euclidean modulo) to the same engine on
   // every platform rather than returning partial or inconsistent results.
+  // Bounded per-isolate plan cache; store negative results as well. Never
+  // retain a context, native pointer or user input longer than the parser limit.
+  static final _allTokens = RegExp(
+    r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[a-zA-Z_][a-zA-Z_0-9]*|\S",
+  );
+  static final _plans = <String, String?>{};
+
   static String? _nativeExpression(String expression) {
     if (expression.length > 2048) return null;
+    if (_plans.containsKey(expression)) {
+      final hit = _plans.remove(expression);
+      _plans[expression] = hit;
+      return hit;
+    }
+    final plan = _buildPlan(expression);
+    if (_plans.length >= 96) _plans.remove(_plans.keys.first);
+    _plans[expression] = plan;
+    return plan;
+  }
+
+  static String? _buildPlan(String expression) {
+    if (expression.length > 2048) return null;
     final normalized = ExpressionIntelligence.normalize(expression);
+    // C ABI v2 has a 512-token stack. Count numbers and names
+    // as whole tokens so that long, otherwise valid literals still use it.
     if (normalized.length > 2048) return null;
+    if (normalized.length >= 512) {
+      var tokens = 0;
+      for (final _ in _allTokens.allMatches(normalized)) {
+        if (++tokens >= 512) return null;
+      }
+    }
+    try {
+      ExpressionEngine.compile(expression);
+    } on FormatException {
+      return null;
+    }
     for (final token in _nativeTokens.allMatches(normalized)) {
       final identifier = token.group(1);
       if (token.group(2) != null ||

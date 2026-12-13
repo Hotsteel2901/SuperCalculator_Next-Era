@@ -108,6 +108,58 @@ void main() {
     () async {
       final backend = FfiCalcBackend.open();
       addTearDown(backend.dispose);
+      // Check scalar ABI, vector ABI, and Dart on the same deterministic
+      // grid; these expressions are in the native function intersection.
+      final rng = math.Random(0xD1A1);
+      final samples = List.generate(193, (_) => rng.nextDouble() * 8 - 4);
+      for (final expression in [
+        '-2^2+x',
+        '(-2)^2+x',
+        '2^-3^2*x',
+        '2^3^2-x',
+        '3!^2+x',
+        '2(x+1)',
+        '(x+2)(x-2)',
+        'x^2-3*x+2',
+        '1e-2*x',
+        'cos(x/2)+sin(x)',
+        'sqrt(x^2+3)',
+        'ln(x^2+1)',
+        'sin(pi/6)+x*ln(2)+2^5+cos(0)',
+        'sqrt(x^2+1)/(1+x*x)',
+      ]) {
+        final dartPlan = ExpressionEngine.compile(expression);
+        final vector = await backend.evaluateArray(expression, samples);
+        expect(vector, hasLength(samples.length));
+        for (final (i, x) in samples.indexed) {
+          final expected = dartPlan.evaluate(x: x);
+          expect(
+            vector[i],
+            closeTo(expected, 1e-10),
+            reason: '$expression @ $x',
+          );
+          if (i % 32 == 0) {
+            expect(
+              (await backend.evaluate(expression, x)).value,
+              closeTo(expected, 1e-10),
+              reason: 'scalar $expression @ $x',
+            );
+          }
+        }
+      }
+      for (final expression in ['1/0', 'sqrt(-1)', 'ln(0)', '1e300^4']) {
+        expect(
+          (await backend.evaluate(expression, 0)).value,
+          isNull,
+          reason: expression,
+        );
+        expect(await backend.evaluateArray(expression, [0, 1, 2]), [
+          null,
+          null,
+          null,
+        ], reason: expression);
+      }
+
       expect(
         (await backend.evaluate('２×π', 0)).value,
         closeTo(2 * math.pi, 1e-12),

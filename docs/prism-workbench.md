@@ -1,5 +1,7 @@
 # Prism 工作台：接入范围、构建与验收
 
+> 本文保留首次集成时的基线。后续计算工作台、Dial 路径图标、输入与后端的变更见 [8.0.0 说明](reports/supercalculator-v8.md)。
+
 主产品是 `flutter/lib/main.dart`。它读取原有偏好，启动一个 Riverpod 容器、一套
 `GoRouter` 和一个 `MaterialApp.router`。没有第二个应用、第二套返回分发或外置 WebView。
 

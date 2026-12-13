@@ -1,3 +1,6 @@
+import '../../l10n/math_strings.dart';
+import '../../core/ui/dial.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,18 +45,14 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
   Widget build(BuildContext context) {
     return FeaturePageFrame(
       title: AppLocalizations.of(context).dataAnalysis,
-      icon: Icons.insights,
-      subtitle: nextEraText(
-        context,
-        'Paste CSV or TSV points to fit a line and inspect residual quality.',
-        '粘贴 CSV 或 TSV 数据点，拟合直线并查看拟合质量。',
-      ),
+      icon: Dial.insights,
+      subtitle: AppLocalizations.of(context).uiPasteCsvOrTsvPointsToFit,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           FeatureCard(
-            title: nextEraText(context, 'Data and regression', '数据与回归'),
-            icon: Icons.table_chart,
+            title: AppLocalizations.of(context).uiDataAndRegression,
+            icon: Dial.tableChart,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -62,12 +61,9 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                   minLines: 5,
                   maxLines: 12,
                   decoration: InputDecoration(
-                    labelText: nextEraText(context, 'x,y data', 'x,y 数据'),
-                    helperText: nextEraText(
-                      context,
-                      'One pair per line; comma, tab or semicolon is accepted.',
-                      '每行一个点，支持逗号、制表符或分号。',
-                    ),
+                    labelText: AppLocalizations.of(context).uiXYData,
+                    helperText: AppLocalizations.of(context)
+                        .uiOnePairPerLineCommaTabOr,
                   ),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
@@ -77,7 +73,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                     WorkbenchChoice<String>(
                       initialValue: _model,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Fit model', '拟合模型'),
+                        labelText: AppLocalizations.of(context).uiFitModel,
                       ),
                       items:
                           <String>[
@@ -90,7 +86,10 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                               .map(
                                 (value) => WorkbenchOption(
                                   value: value,
-                                  child: Text(value),
+                                  child: Text(
+                                    AppLocalizations.of(context)
+                                        .mathTerm(value),
+                                  ),
                                 ),
                               )
                               .toList(growable: false),
@@ -100,14 +99,14 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                     WorkbenchField(
                       controller: _degree,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Degree', '次数'),
+                        labelText: AppLocalizations.of(context).uiDegree,
                       ),
                       keyboardType: TextInputType.number,
                     ),
                     p.FilledButton.icon(
                       onPressed: _busy ? null : _fitLine,
-                      icon: const Icon(Icons.auto_graph),
-                      label: Text(nextEraText(context, 'Fit', '拟合')),
+                      icon: const DialIcon(Dial.autoGraph),
+                      label: Text(AppLocalizations.of(context).uiFit),
                     ),
                   ],
                 ),
@@ -117,7 +116,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                     WorkbenchChoice<String>(
                       initialValue: _interpolationMethod,
                       decoration: InputDecoration(
-                        labelText: nextEraText(context, 'Interpolation', '插值'),
+                        labelText: AppLocalizations.of(context).uiInterpolation,
                       ),
                       items:
                           <String>[
@@ -131,7 +130,10 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                               .map(
                                 (value) => WorkbenchOption(
                                   value: value,
-                                  child: Text(value),
+                                  child: Text(
+                                    AppLocalizations.of(context)
+                                        .mathTerm(value),
+                                  ),
                                 ),
                               )
                               .toList(growable: false),
@@ -142,11 +144,8 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                     WorkbenchField(
                       controller: _interpolationX,
                       decoration: InputDecoration(
-                        labelText: nextEraText(
-                          context,
-                          'x to interpolate',
-                          '插值 x',
-                        ),
+                        labelText: AppLocalizations.of(context)
+                            .uiXToInterpolate,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -154,8 +153,8 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                     ),
                     p.OutlinedButton.icon(
                       onPressed: _busy ? null : _interpolate,
-                      icon: const Icon(Icons.linear_scale),
-                      label: Text(nextEraText(context, 'Interpolate', '插值计算')),
+                      icon: const DialIcon(Dial.linearScale),
+                      label: Text(AppLocalizations.of(context).uiInterpolate),
                     ),
                   ],
                 ),
@@ -165,12 +164,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
           const SizedBox(height: 16),
           ResultCard(
             value:
-                _result ??
-                nextEraText(
-                  context,
-                  'Enter data to fit a model.',
-                  '输入数据后进行拟合。',
-                ),
+                _result ?? AppLocalizations.of(context).uiEnterDataToFitAModel,
             error: _error,
           ),
           if (_csvExport != null) ...<Widget>[
@@ -183,17 +177,13 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(
-                          nextEraText(context, 'CSV copied.', 'CSV 已复制。'),
-                        ),
+                        content: Text(AppLocalizations.of(context).uiCsvCopied),
                       ),
                     );
                   }
                 },
-                icon: const Icon(Icons.copy_outlined),
-                label: Text(
-                  nextEraText(context, 'Copy fitted CSV', '复制拟合 CSV'),
-                ),
+                icon: const DialIcon(Dial.copy),
+                label: Text(AppLocalizations.of(context).uiCopyFittedCsv),
               ),
             ),
           ],
@@ -204,23 +194,12 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
           if (_points.isNotEmpty) ...<Widget>[
             const SizedBox(height: 16),
             FeatureCard(
-              title: nextEraText(
-                context,
-                'Observed and fitted data',
-                '观测值与拟合值',
-              ),
-              icon: Icons.scatter_plot,
+              title: AppLocalizations.of(context).uiObservedAndFittedData,
+              icon: Dial.scatterPlot,
               child: ExpandableChart(
-                title: nextEraText(
-                  context,
-                  'Observed and fitted data',
-                  '观测值与拟合值',
-                ),
-                semanticsLabel: nextEraText(
-                  context,
-                  'Observed and fitted data preview.',
-                  '观测值与拟合值预览。',
-                ),
+                title: AppLocalizations.of(context).uiObservedAndFittedData,
+                semanticsLabel: AppLocalizations.of(context)
+                    .uiObservedAndFittedDataPreview,
                 painter: LineSeriesPainter(
                   series: <List<PlotPoint>>[_points, _fit],
                   scheme: Theme.of(context).colorScheme,
@@ -250,11 +229,8 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
     }
     if (xs.length < 2) {
       setState(() {
-        _error = nextEraText(
-          context,
-          'At least two valid points are required.',
-          '至少需要两个有效数据点。',
-        );
+        _error = AppLocalizations.of(context)
+            .uiAtLeastTwoValidPointsAreRequired;
       });
       return;
     }
@@ -328,11 +304,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
         _result = fittedText;
         _error = rSquared.isFinite
             ? null
-            : nextEraText(
-                context,
-                'The model could not be fitted.',
-                '无法拟合该模型。',
-              );
+            : AppLocalizations.of(context).uiTheModelCouldNotBeFitted;
       });
       if (fittedText != null) {
         recordCalculationHistory(
@@ -353,11 +325,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = nextEraText(
-            context,
-            'The model could not be fitted.',
-            '无法拟合该模型。',
-          );
+          _error = AppLocalizations.of(context).uiTheModelCouldNotBeFitted;
         });
       }
     }
@@ -402,11 +370,9 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
     if (xs.length < 2 || x == null) {
       if (mounted) {
         setState(
-          () => _error = nextEraText(
-            context,
-            'Enter valid points and an interpolation x.',
-            '请输入有效点和插值 x。',
-          ),
+          () =>
+              _error = AppLocalizations.of(context)
+                  .uiEnterValidPointsAndAnInterpolationX,
         );
       }
       return;
@@ -429,7 +395,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
         _busy = false;
         _result = interpolationText;
         _error = value == null
-            ? nextEraText(context, 'Interpolation failed.', '插值失败。')
+            ? AppLocalizations.of(context).uiInterpolationFailed
             : null;
       });
       if (interpolationText != null) {

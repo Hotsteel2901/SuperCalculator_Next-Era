@@ -1,3 +1,5 @@
+import 'package:supercalculator_next_era/l10n/generated/app_localizations.dart';
+import 'package:supercalculator_next_era/core/ui/dial.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -157,6 +159,8 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: ExpandableChart(
             title: 'Spectrum',
@@ -170,7 +174,11 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byIcon(Icons.fullscreen));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is DialIcon && w.glyph == Dial.fullscreen,
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(ChartFullscreenPage), findsOneWidget);
@@ -183,6 +191,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: buildAppTheme(Brightness.light),
           home: const PlotFullscreenPage(initialViewport: viewport),
         ),

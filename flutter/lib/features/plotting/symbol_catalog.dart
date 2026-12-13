@@ -1,7 +1,8 @@
+import '../../core/ui/dial.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:material_ui/material_ui.dart' show IconData, Icons;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Groups shown in the quick input panel.
@@ -9,24 +10,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// The order here is the order of the tabs: the most frequently used groups come
 /// first, and the list stays short enough to scroll horizontally on a phone.
 enum SymbolGroup {
-  basic('Basic', '基本', Icons.bolt_rounded),
-  functions('Functions', '函数', Icons.functions_rounded),
-  trig('Trig', '三角', Icons.waves_rounded),
-  logexp('Log / Exp', '对数 / 指数', Icons.trending_up_rounded),
-  operators('Operators', '运算符', Icons.calculate_rounded),
-  compare('Compare', '比较', Icons.compare_arrows_rounded),
-  rounding('Rounding', '取整', Icons.straighten_rounded),
-  brackets('Brackets', '括号', Icons.data_array_rounded),
-  constants('Constants', '常数', Icons.numbers_rounded),
-  variables('Variables', '变量', Icons.tag_rounded),
-  advanced('Advanced', '高等函数', Icons.science_rounded),
-  templates('Templates', '常用模板', Icons.auto_fix_high_rounded);
+  basic('Basic', '基本', Dial.bolt),
+  functions('Functions', '函数', Dial.functions),
+  trig('Trig', '三角', Dial.waves),
+  logexp('Log / Exp', '对数 / 指数', Dial.trendingUp),
+  operators('Operators', '运算符', Dial.calculate),
+  compare('Compare', '比较', Dial.compareArrows),
+  rounding('Rounding', '取整', Dial.straighten),
+  brackets('Brackets', '括号', Dial.dataArray),
+  constants('Constants', '常数', Dial.numbers),
+  variables('Variables', '变量', Dial.tag),
+  advanced('Advanced', '高等函数', Dial.science),
+  templates('Templates', '常用模板', Dial.autoFixHigh);
 
   const SymbolGroup(this.labelEn, this.labelZh, this.icon);
 
   final String labelEn;
   final String labelZh;
-  final IconData icon;
+  final DialSymbol icon;
 }
 
 /// A single insertable symbol.
@@ -393,8 +394,8 @@ abstract final class SymbolCatalog {
       caretBack: 1,
       wrapsSelection: true,
       group: SymbolGroup.logexp,
-      descriptionEn: 'Base-10 logarithm',
-      descriptionZh: '常用对数',
+      descriptionEn: 'Base-10 or custom-base logarithm',
+      descriptionZh: '常用或指定底数的对数',
       keywords: 'log base 10',
     ),
     MathSymbol(

@@ -1,3 +1,5 @@
+import '../../core/ui/dial.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -85,12 +87,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }),
       builder: (context, progress) => FeaturePageFrame(
         title: l10n.settings,
-        icon: Icons.tune_rounded,
-        subtitle: nextEraText(
-          context,
-          'Every option applies immediately and is stored on this device.',
-          '所有选项即时生效，并保存在本设备。',
-        ),
+        icon: Dial.tune,
+        subtitle: AppLocalizations.of(context)
+            .uiEveryOptionAppliesImmediatelyAndIsStored,
         actions: <Widget>[
           AppTooltip(
             key: const ValueKey('settings-search'),
@@ -103,9 +102,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   _query = '';
                 }
               }),
-              icon: Icon(
-                _searching ? Icons.search_off_rounded : Icons.search_rounded,
-              ),
+              icon: DialIcon(_searching ? Dial.searchOff : Dial.search),
             ),
           ),
           AppTooltip(
@@ -113,7 +110,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             message: strings.resetAll,
             child: p.IconButton(
               onPressed: () => _confirmReset(context),
-              icon: const Icon(Icons.restart_alt_rounded),
+              icon: const DialIcon(Dial.restartAlt),
             ),
           ),
           const SizedBox(width: 4),
@@ -133,7 +130,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         setState(() => _query = value.trim().toLowerCase()),
                     decoration: InputDecoration(
                       hintText: strings.searchHint,
-                      prefixIcon: const Icon(Icons.search_rounded),
+                      prefixIcon: const DialIcon(Dial.search),
                       suffixIcon: _query.isEmpty
                           ? null
                           : p.IconButton(
@@ -141,7 +138,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 _search.clear();
                                 setState(() => _query = '');
                               },
-                              icon: const Icon(Icons.close_rounded),
+                              icon: const DialIcon(Dial.close),
                             ),
                     ),
                   ),
@@ -157,7 +154,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SectionHeader(
                 title: strings.appearance,
                 subtitle: strings.appearanceHint,
-                icon: Icons.palette_outlined,
+                icon: Dial.palette,
               ),
               AppCard(
                 padding: const EdgeInsets.all(8),
@@ -168,9 +165,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       '${strings.themeMode} ${strings.system}',
                     )) ...<Widget>[
                       SettingsTile(
-                        icon: Icons.brightness_6_outlined,
+                        icon: Dial.brightness6,
                         title: strings.themeMode,
                         subtitle: strings.themeModeHint,
+                        controlGroup: true,
                         trailing: _ThemeModeToggle(
                           mode: settings.themeMode,
                           onChanged: (mode) =>
@@ -181,7 +179,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ],
                     if (_matches('monet ${strings.dynamicColor}')) ...<Widget>[
                       SettingsSwitchTile(
-                        icon: Icons.wallpaper_outlined,
+                        icon: Dial.wallpaper,
                         title: strings.dynamicColor,
                         subtitle: _monetSubtitle(seeds.asData?.value),
                         value: settings.monetEnabled,
@@ -198,8 +196,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           children: <Widget>[
                             Row(
                               children: <Widget>[
-                                Icon(
-                                  Icons.color_lens_outlined,
+                                DialIcon(
+                                  Dial.colorLens,
                                   size: 22,
                                   color: scheme.onSurfaceVariant,
                                 ),
@@ -262,8 +260,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                                 : null,
                                           ),
                                           child: selected
-                                              ? const Icon(
-                                                  Icons.check_rounded,
+                                              ? const DialIcon(
+                                                  Dial.check,
                                                   size: 20,
                                                   color: Colors.white,
                                                 )
@@ -387,8 +385,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   ? strings.rounded
                                   : strings.squircle,
                               iconOf: (value) => value == CornerStyle.rounded
-                                  ? Icons.crop_square_rounded
-                                  : Icons.blur_on_rounded,
+                                  ? Dial.cropSquare
+                                  : Dial.blurOn,
                               onSelected: (value) => _update(
                                 (s) => s.copyWith(cornerStyle: value),
                               ),
@@ -399,7 +397,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const SoftDivider(indent: 12, endIndent: 12),
                     ],
                     SettingsSlider(
-                      icon: Icons.format_size_rounded,
+                      icon: Dial.formatSize,
                       title: strings.textScale,
                       subtitle: strings.textScaleHint,
                       value: settings.textScale,
@@ -412,14 +410,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
                     SettingsSwitchTile(
-                      icon: Icons.format_bold_rounded,
+                      icon: Dial.formatBold,
                       title: strings.boldText,
                       value: settings.boldText,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(boldText: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.contrast_rounded,
+                      icon: Dial.contrast,
                       title: strings.highContrast,
                       subtitle: strings.highContrastHint,
                       value: settings.highContrast,
@@ -427,14 +425,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           _update((s) => s.copyWith(highContrast: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.touch_app_outlined,
+                      icon: Dial.touchApp,
                       title: strings.largeTargets,
                       value: settings.largeTouchTargets,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(largeTouchTargets: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.info_outline_rounded,
+                      icon: Dial.info,
                       title: strings.tooltips,
                       value: settings.showTooltips,
                       onChanged: (value) =>
@@ -449,7 +447,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SectionHeader(
                 title: strings.motion,
                 subtitle: strings.motionHint,
-                icon: Icons.animation_rounded,
+                icon: Dial.animation,
               ),
               AppCard(
                 padding: const EdgeInsets.all(8),
@@ -519,7 +517,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
                     SettingsSwitchTile(
-                      icon: Icons.draw_outlined,
+                      icon: Dial.draw,
                       title: strings.animatePlot,
                       subtitle: strings.animatePlotHint,
                       value: settings.animatePlotDraw,
@@ -535,7 +533,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SectionHeader(
                 title: strings.plot,
                 subtitle: strings.plotHint,
-                icon: Icons.show_chart_rounded,
+                icon: Dial.showChart,
               ),
               AppCard(
                 padding: const EdgeInsets.all(8),
@@ -577,7 +575,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
                     SettingsSwitchTile(
-                      icon: Icons.auto_graph_rounded,
+                      icon: Dial.autoGraph,
                       title: strings.adaptiveSampling,
                       subtitle: strings.adaptiveSamplingHint,
                       value: settings.adaptiveSampling,
@@ -585,7 +583,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           _update((s) => s.copyWith(adaptiveSampling: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.sync_rounded,
+                      icon: Dial.sync,
                       title: strings.autoResample,
                       subtitle: strings.autoResampleHint,
                       value: settings.autoResample,
@@ -593,7 +591,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           _update((s) => s.copyWith(autoResample: value)),
                     ),
                     SettingsSlider(
-                      icon: Icons.line_weight_rounded,
+                      icon: Dial.lineWeight,
                       title: strings.curveThickness,
                       value: settings.curveThickness,
                       min: 1,
@@ -605,28 +603,28 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
                     SettingsSwitchTile(
-                      icon: Icons.grid_on_rounded,
+                      icon: Dial.gridOn,
                       title: strings.grid,
                       value: settings.showGrid,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(showGrid: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.numbers_rounded,
+                      icon: Dial.numbers,
                       title: strings.axisLabels,
                       value: settings.showAxisLabels,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(showAxisLabels: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.ads_click_rounded,
+                      icon: Dial.adsClick,
                       title: strings.tapToMark,
                       value: settings.tapToMark,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(tapToMark: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.zoom_in_map_rounded,
+                      icon: Dial.zoomInMap,
                       title: strings.doubleTapZoom,
                       value: settings.doubleTapZoom,
                       onChanged: (value) =>
@@ -696,7 +694,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SectionHeader(
                 title: strings.input,
                 subtitle: strings.inputHint,
-                icon: Icons.tune_rounded,
+                icon: Dial.tune,
               ),
               AppCard(
                 padding: const EdgeInsets.all(8),
@@ -738,14 +736,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
                     SettingsSwitchTile(
-                      icon: Icons.vibration_rounded,
+                      icon: Dial.vibration,
                       title: strings.haptics,
                       value: settings.haptics,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(haptics: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.keyboard_return_rounded,
+                      icon: Dial.keyboardReturn,
                       title: strings.autoEvaluate,
                       subtitle: strings.autoEvaluateHint,
                       value: settings.autoEvaluate,
@@ -753,21 +751,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           _update((s) => s.copyWith(autoEvaluate: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.keyboard_command_key_rounded,
+                      icon: Dial.keyboardCommandKey,
                       title: strings.shortcuts,
                       value: settings.keyboardShortcuts,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(keyboardShortcuts: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.cleaning_services_outlined,
+                      icon: Dial.cleaningServices,
                       title: strings.confirmReset,
                       value: settings.confirmReset,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(confirmReset: value)),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.functions_rounded,
+                      icon: Dial.functions,
                       title: strings.precision,
                       subtitle: strings.precisionHint,
                       value: settings.numberPrecision != NumberPrecision.auto,
@@ -816,6 +814,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               StartPage.home => strings.home,
                               StartPage.plotting => strings.plotting,
                               StartPage.history => strings.history,
+                              StartPage.calculator => AppLocalizations.of(
+                                context,
+                              ).pocket,
                             },
                             onSelected: (value) =>
                                 _update((s) => s.copyWith(startPage: value)),
@@ -832,7 +833,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               SectionHeader(
                 title: strings.data,
                 subtitle: strings.dataHint,
-                icon: Icons.storage_rounded,
+                icon: Dial.storage,
               ),
               AppCard(
                 padding: const EdgeInsets.all(8),
@@ -861,21 +862,35 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ),
                     ),
                     SettingsSwitchTile(
-                      icon: Icons.bookmark_add_outlined,
+                      icon: Dial.bookmarkAdd,
                       title: strings.autoSaveHistory,
                       value: settings.autoSaveHistory,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(autoSaveHistory: value)),
                     ),
                     SettingsActionTile(
-                      icon: Icons.delete_sweep_outlined,
+                      icon: Dial.deleteSweep,
                       title: strings.clearHistory,
                       subtitle: strings.historyCount(history.length),
-                      onTap: history.isEmpty
-                          ? () {}
-                          : () => ref
-                                .read(calculationHistoryProvider.notifier)
-                                .clear(),
+                      onTap: () async {
+                        if (history.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(l10n.pocketNoHistory)),
+                          );
+                          return;
+                        }
+                        final clear =
+                            !settings.confirmReset ||
+                            await confirmWorkbench(
+                              context,
+                              title: l10n.tapeClear,
+                              message: l10n.historyDeletePrompt(history.length),
+                              accept: strings.clearHistory,
+                            );
+                        if (clear && mounted) {
+                          ref.read(calculationHistoryProvider.notifier).clear();
+                        }
+                      },
                     ),
                     const SoftDivider(indent: 12, endIndent: 12),
                     Padding(
@@ -909,20 +924,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               const SizedBox(height: 18),
             ],
             if (showAbout) ...<Widget>[
-              SectionHeader(
-                title: strings.about,
-                icon: Icons.info_outline_rounded,
-              ),
+              SectionHeader(title: strings.about, icon: Dial.info),
               ModuleLink(
                 key: const ValueKey('settings-about'),
                 path: '/settings/about',
                 child: AppCard(
                   padding: const EdgeInsets.all(8),
                   child: SettingsTile(
-                    icon: Icons.calculate_outlined,
+                    icon: Dial.calculate,
                     title: l10n.appTitle,
                     subtitle: l10n.aboutTagline,
-                    trailing: const Icon(Icons.chevron_right_rounded),
+                    trailing: const DialIcon(Dial.chevronRight),
                   ),
                 ),
               ),
@@ -939,8 +951,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Icon(
-                      Icons.search_off_rounded,
+                    DialIcon(
+                      Dial.searchOff,
                       size: 48,
                       color: scheme.onSurfaceVariant,
                     ),
@@ -1059,7 +1071,7 @@ class _PreviewCard extends StatelessWidget {
                     color: scheme.surface.withValues(alpha: 0.55),
                     shape: tokens.keyShape(),
                   ),
-                  child: Icon(Icons.calculate_rounded, color: scheme.primary),
+                  child: DialIcon(Dial.calculate, color: scheme.primary),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -1102,7 +1114,7 @@ class _PreviewCard extends StatelessWidget {
               children: <Widget>[
                 p.FilledButton.icon(
                   onPressed: () {},
-                  icon: const Icon(Icons.show_chart_rounded),
+                  icon: const DialIcon(Dial.showChart),
                   label: Text(strings.sampleAction),
                 ),
                 p.OutlinedButton(
@@ -1140,17 +1152,13 @@ class _ThemeModeToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = _Strings(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.end,
       children: [
         for (final (value, icon, hint) in [
-          (
-            AppThemeMode.system,
-            Icons.brightness_auto_rounded,
-            strings.followSystem,
-          ),
-          (AppThemeMode.light, Icons.light_mode_rounded, strings.light),
-          (AppThemeMode.dark, Icons.dark_mode_rounded, strings.dark),
+          (AppThemeMode.system, Dial.brightnessAuto, strings.followSystem),
+          (AppThemeMode.light, Dial.lightMode, strings.light),
+          (AppThemeMode.dark, Dial.darkMode, strings.dark),
         ])
           p.IconButton(
             style: p.ButtonStyle.from(
@@ -1160,7 +1168,7 @@ class _ThemeModeToggle extends StatelessWidget {
             ),
             isSelected: value == mode,
             tooltip: hint,
-            icon: Icon(icon),
+            icon: DialIcon(icon),
             onPressed: () => onChanged(value),
           ),
       ],
@@ -1175,167 +1183,169 @@ class _Strings {
 
   final BuildContext context;
 
-  String _t(String en, String zh) => nextEraText(context, en, zh);
-
-  String get appearance => _t('Appearance', '外观');
+  String get appearance => AppLocalizations.of(context).appearance;
   String get appearanceHint =>
-      _t('Color, shape and type for the whole app', '全局配色、形状与字体');
-  String get theme => _t('Theme', '主题');
-  String get themeMode => _t('Theme mode', '主题模式');
+      AppLocalizations.of(context).prefColorShapeAndTypeForTheWhole;
+  String get theme => AppLocalizations.of(context).themeMode;
+  String get themeMode => AppLocalizations.of(context).prefThemeMode;
   String get themeModeHint =>
-      _t('Follow the system or pin light / dark', '跟随系统，或固定浅色 / 深色');
-  String get system => _t('System', '系统');
-  String get light => _t('Light', '浅色');
-  String get dark => _t('Dark', '深色');
+      AppLocalizations.of(context).prefFollowTheSystemOrPinLightDark;
+  String get system => AppLocalizations.of(context).prefSystem;
+  String get light => AppLocalizations.of(context).themeLight;
+  String get dark => AppLocalizations.of(context).themeDark;
   String get dynamicColor =>
-      _t('Material You dynamic color', '莫奈取色（Material You）');
+      AppLocalizations.of(context).prefMaterialYouDynamicColor;
   String get monetOffHint =>
-      _t('Off — using the seed palette', '已关闭 — 使用内置种子色');
+      AppLocalizations.of(context).prefOffUsingTheSeedPalette;
   String get monetWallpaper =>
-      _t('Wallpaper palette detected (Android 12+)', '已读取壁纸色调（Android 12+）');
-  String get monetAccent => _t('Using the system accent color', '正在使用系统强调色');
+      AppLocalizations.of(context).prefWallpaperPaletteDetectedAndroid12;
+  String get monetAccent =>
+      AppLocalizations.of(context).prefUsingTheSystemAccentColor;
   String get monetFallback =>
-      _t('No system palette here — using the seed color', '当前平台无系统取色 — 使用种子色');
-  String get monetLoading => _t('Reading system colors…', '正在读取系统配色…');
-  String get seedPalette => _t('Seed palette', '种子配色');
-  String get paletteStyle => _t('Palette style', '配色风格');
+      AppLocalizations.of(context).prefNoSystemPaletteHereUsingTheSeed;
+  String get monetLoading =>
+      AppLocalizations.of(context).prefReadingSystemColors;
+  String get seedPalette => AppLocalizations.of(context).prefSeedPalette;
+  String get paletteStyle => AppLocalizations.of(context).prefPaletteStyle;
   String get paletteStyleHint =>
-      _t('Affects hue spread and container chroma', '影响色相分布与容器饱和度');
-  String get contrast => _t('Tonal contrast', '色调对比度');
-  String get intensity => _t('Expressive intensity', '表现力强度');
-  String get shapes => _t('Corner shape', '圆角形状');
-  String get rounded => _t('Rounded', '圆角');
-  String get squircle => _t('Squircle', '超椭圆');
-  String get textScale => _t('Text size', '文字大小');
+      AppLocalizations.of(context).prefAffectsHueSpreadAndContainerChroma;
+  String get contrast => AppLocalizations.of(context).prefTonalContrast;
+  String get intensity => AppLocalizations.of(context).prefExpressiveIntensity;
+  String get shapes => AppLocalizations.of(context).prefCornerShape;
+  String get rounded => AppLocalizations.of(context).prefRounded;
+  String get squircle => AppLocalizations.of(context).prefSquircle;
+  String get textScale => AppLocalizations.of(context).prefTextSize;
   String get textScaleHint =>
-      _t('Scales on top of the system setting', '在系统字号基础上缩放');
-  String get boldText => _t('Bolder text', '加粗文字');
-  String get highContrast => _t('High contrast', '高对比度');
+      AppLocalizations.of(context).prefScalesOnTopOfTheSystemSetting;
+  String get boldText => AppLocalizations.of(context).prefBolderText;
+  String get highContrast => AppLocalizations.of(context).prefHighContrast;
   String get highContrastHint =>
-      _t('Uses the strongest accessible palette', '使用可读性最强的配色');
-  String get largeTargets => _t('Larger touch targets', '更大的触控区域');
-  String get tooltips => _t('Tooltips', '工具提示');
+      AppLocalizations.of(context).prefUsesTheStrongestAccessiblePalette;
+  String get largeTargets =>
+      AppLocalizations.of(context).prefLargerTouchTargets;
+  String get tooltips => AppLocalizations.of(context).prefTooltips;
 
-  String get motion => _t('Motion', '动效');
+  String get motion => AppLocalizations.of(context).prefMotion;
   String get motionHint =>
-      _t('Springs, page transitions and plot animation', '弹簧、页面转场与绘图动画');
-  String get motionSpeed => _t('Motion speed', '动效速度');
-  String get calm => _t('Calm', '舒缓');
-  String get standard => _t('Standard', '标准');
-  String get brisk => _t('Brisk', '轻快');
-  String get lively => _t('Lively', '活泼');
-  String get reduceMotion => _t('Reduce motion', '减弱动效');
+      AppLocalizations.of(context).prefSpringsPageTransitionsAndPlotAnimation;
+  String get motionSpeed => AppLocalizations.of(context).prefMotionSpeed;
+  String get calm => AppLocalizations.of(context).prefCalm;
+  String get standard => AppLocalizations.of(context).prefStandard;
+  String get brisk => AppLocalizations.of(context).prefBrisk;
+  String get lively => AppLocalizations.of(context).prefLively;
+  String get reduceMotion => AppLocalizations.of(context).prefReduceMotion;
   String get reduceMotionHint =>
-      _t('Overrides Android / iOS / desktop settings', '可覆盖系统“减弱动态效果”设置');
-  String get alwaysReduce => _t('Always', '始终');
-  String get alwaysAllow => _t('Never', '从不');
-  String get followSystem => _t('System', '跟随系统');
-  String get animatePlot => _t('Animate plot drawing', '绘图动画');
+      AppLocalizations.of(context).prefOverridesAndroidIosDesktopSettings;
+  String get alwaysReduce => AppLocalizations.of(context).prefAlways;
+  String get alwaysAllow => AppLocalizations.of(context).prefNever;
+  String get followSystem => AppLocalizations.of(context).themeSystem;
+  String get animatePlot => AppLocalizations.of(context).prefAnimatePlotDrawing;
   String get animatePlotHint =>
-      _t('Curves are drawn in when a result arrives', '结果生成时曲线逐段绘出');
+      AppLocalizations.of(context).prefCurvesAreDrawnInWhenAResult;
 
-  String get plot => _t('Plotting', '绘图');
+  String get plot => AppLocalizations.of(context).plotting;
   String get plotHint =>
-      _t('Sampling, curve style and mesh quality', '采样、曲线样式与网格质量');
-  String get resolution => _t('Sampling budget', '采样精度');
+      AppLocalizations.of(context).prefSamplingCurveStyleAndMeshQuality;
+  String get resolution => AppLocalizations.of(context).prefSamplingBudget;
   String get resolutionHint =>
-      _t('Higher budgets resolve fast oscillations', '更高精度可还原快速振荡');
-  String get adaptive => _t('Adaptive', '自适应');
-  String get adaptiveSampling => _t('Curvature-aware sampling', '曲率自适应采样');
+      AppLocalizations.of(context).prefHigherBudgetsResolveFastOscillations;
+  String get adaptive => AppLocalizations.of(context).prefAdaptive;
+  String get adaptiveSampling =>
+      AppLocalizations.of(context).prefCurvatureAwareSampling;
   String get adaptiveSamplingHint =>
-      _t('Adds samples where the curve bends or spikes', '在曲线弯曲或突变处自动加密');
-  String get autoResample => _t('Resample while panning', '平移时重新采样');
-  String get autoResampleHint => _t(
-    'Keeps the whole curve visible after zooming or dragging',
-    '缩放或拖动后仍绘制完整曲线',
-  );
-  String get curveThickness => _t('Curve thickness', '曲线粗细');
-  String get grid => _t('Show grid', '显示网格');
-  String get axisLabels => _t('Show axis labels', '显示坐标标签');
-  String get tapToMark => _t('Tap to place a marker', '点击放置标记');
-  String get doubleTapZoom => _t('Double tap to zoom', '双击缩放');
-  String get plotBackground => _t('Plot background', '绘图背景');
-  String get surface => _t('Surface', '表面');
-  String get container => _t('Container', '容器');
-  String get contrastOption => _t('High contrast', '高对比');
-  String get meshDensity => _t('3D mesh density', '三维网格密度');
-  String get low => _t('Low', '低');
-  String get medium => _t('Medium', '中');
-  String get high => _t('High', '高');
+      AppLocalizations.of(context).prefAddsSamplesWhereTheCurveBendsOr;
+  String get autoResample =>
+      AppLocalizations.of(context).prefResampleWhilePanning;
+  String get autoResampleHint =>
+      AppLocalizations.of(context).prefKeepsTheWholeCurveVisibleAfterZooming;
+  String get curveThickness => AppLocalizations.of(context).prefCurveThickness;
+  String get grid => AppLocalizations.of(context).prefShowGrid;
+  String get axisLabels => AppLocalizations.of(context).prefShowAxisLabels;
+  String get tapToMark => AppLocalizations.of(context).prefTapToPlaceAMarker;
+  String get doubleTapZoom => AppLocalizations.of(context).prefDoubleTapToZoom;
+  String get plotBackground => AppLocalizations.of(context).prefPlotBackground;
+  String get surface => AppLocalizations.of(context).prefSurface;
+  String get container => AppLocalizations.of(context).prefContainer;
+  String get contrastOption => AppLocalizations.of(context).prefHighContrast1;
+  String get meshDensity => AppLocalizations.of(context).pref3dMeshDensity;
+  String get low => AppLocalizations.of(context).prefLow;
+  String get medium => AppLocalizations.of(context).prefMedium;
+  String get high => AppLocalizations.of(context).prefHigh;
 
-  String get input => _t('Input & behaviour', '输入与行为');
+  String get input => AppLocalizations.of(context).prefInputBehaviour;
   String get inputHint =>
-      _t('Quick input, keyboard and history', '快捷输入、键盘与历史记录');
-  String get quickPanel => _t('Quick input layout', '快捷输入面板布局');
+      AppLocalizations.of(context).prefQuickInputKeyboardAndHistory;
+  String get quickPanel => AppLocalizations.of(context).prefQuickInputLayout;
   String get quickPanelHint =>
-      _t('Automatic adapts to the window size', '“自动”会随窗口尺寸选择底部弹层或侧栏');
-  String get automatic => _t('Automatic', '自动');
-  String get sheet => _t('Bottom sheet', '底部弹层');
-  String get sidePanel => _t('Side panel', '侧边面板');
-  String get dialog => _t('Dialog', '对话框');
-  String get haptics => _t('Haptic feedback', '触感反馈');
-  String get autoEvaluate => _t('Evaluate while typing', '输入时自动计算');
+      AppLocalizations.of(context).prefAutomaticAdaptsToTheWindowSize;
+  String get automatic => AppLocalizations.of(context).prefAutomatic;
+  String get sheet => AppLocalizations.of(context).prefBottomSheet;
+  String get sidePanel => AppLocalizations.of(context).prefSidePanel;
+  String get dialog => AppLocalizations.of(context).prefDialog;
+  String get haptics => AppLocalizations.of(context).prefHapticFeedback;
+  String get autoEvaluate =>
+      AppLocalizations.of(context).prefEvaluateWhileTyping;
   String get autoEvaluateHint =>
-      _t('Debounced; cheaper results appear instantly', '带防抖；轻量结果即时呈现');
-  String get shortcuts => _t('Keyboard shortcuts', '键盘快捷键');
-  String get confirmReset => _t('Confirm destructive actions', '危险操作前确认');
-  String get precision => _t('Fixed result precision', '固定结果精度');
+      AppLocalizations.of(context).prefDebouncedCheaperResultsAppearInstantly;
+  String get shortcuts => AppLocalizations.of(context).pocketKeys;
+  String get confirmReset =>
+      AppLocalizations.of(context).prefConfirmDestructiveActions;
+  String get precision => AppLocalizations.of(context).prefFixedResultPrecision;
   String get precisionHint =>
-      _t('Off keeps adaptive significant digits', '关闭时按数值自适应有效位');
-  String get digits => _t('digits', '位');
-  String get startPage => _t('Start page', '启动页面');
-  String get home => _t('Home', '主页');
-  String get plotting => _t('Plotting', '绘图');
-  String get history => _t('History', '历史');
+      AppLocalizations.of(context).prefOffKeepsAdaptiveSignificantDigits;
+  String get digits => AppLocalizations.of(context).prefDigits;
+  String get startPage => AppLocalizations.of(context).prefStartPage;
+  String get home => AppLocalizations.of(context).prefHome;
+  String get plotting => AppLocalizations.of(context).plotting;
+  String get history => AppLocalizations.of(context).prefHistory;
 
-  String get data => _t('Data & language', '数据与语言');
-  String get dataHint => _t('History size, storage and locale', '历史容量、存储与语言');
-  String get historyLimit => _t('History entries kept', '保留的历史条数');
+  String get data => AppLocalizations.of(context).prefDataLanguage;
+  String get dataHint =>
+      AppLocalizations.of(context).prefHistorySizeStorageAndLocale;
+  String get historyLimit =>
+      AppLocalizations.of(context).prefHistoryEntriesKept;
   String get autoSaveHistory =>
-      _t('Save calculations automatically', '自动保存计算记录');
-  String get clearHistory => _t('Clear history', '清空历史');
-  String historyCount(int count) => _t('$count entries', '$count 条记录');
-  String get language => _t('Language', '语言');
+      AppLocalizations.of(context).prefSaveCalculationsAutomatically;
+  String get clearHistory => AppLocalizations.of(context).uiClearHistory;
+  String historyCount(int count) =>
+      AppLocalizations.of(context).prefCountText(count);
+  String get language => AppLocalizations.of(context).prefLanguage;
 
-  String get about => _t('About', '关于');
-  String get search => _t('Search settings', '搜索设置');
-  String get searchHint => _t('Search settings…', '搜索设置…');
-  String get resetAll => _t('Reset all settings', '恢复默认设置');
-  String get resetConfirm => _t(
-    'Theme, plot, motion and input preferences return to their defaults. History is kept.',
-    '主题、绘图、动效与输入偏好将恢复默认值，历史记录会保留。',
-  );
-  String get noResults => _t('No settings match that search', '没有匹配的设置项');
+  String get about => AppLocalizations.of(context).about;
+  String get search => AppLocalizations.of(context).prefSearchSettings;
+  String get searchHint => AppLocalizations.of(context).prefSearchSettings1;
+  String get resetAll => AppLocalizations.of(context).prefResetAllSettings;
+  String get resetConfirm =>
+      AppLocalizations.of(context).prefThemePlotMotionAndInputPreferencesReturn;
+  String get noResults =>
+      AppLocalizations.of(context).prefNoSettingsMatchThatSearch;
 
-  String get previewTitle => _t('Live preview', '实时预览');
-  String get previewBody => _t(
-    'This card uses the same components as the rest of the app',
-    '此卡片使用了与应用其余部分相同的组件',
-  );
-  String get sampleAction => _t('Primary', '主按钮');
-  String get sampleSecondary => _t('Secondary', '次按钮');
-  String get sampleChip => _t('Selected chip', '已选标签');
-  String get dynamicOn => _t('Dynamic', '动态取色');
-  String get dynamicOff => _t('Seed', '种子色');
-  String motionNote(double scale) => _t(
-    'Motion ×${scale.toStringAsFixed(2)}',
-    '动效倍率 ×${scale.toStringAsFixed(2)}',
-  );
+  String get previewTitle => AppLocalizations.of(context).prefLivePreview;
+  String get previewBody =>
+      AppLocalizations.of(context).prefThisCardUsesTheSameComponentsAs;
+  String get sampleAction => AppLocalizations.of(context).prefPrimary;
+  String get sampleSecondary => AppLocalizations.of(context).prefSecondary;
+  String get sampleChip => AppLocalizations.of(context).prefSelectedChip;
+  String get dynamicOn => AppLocalizations.of(context).prefDynamic;
+  String get dynamicOff => AppLocalizations.of(context).prefSeed;
+  String motionNote(double scale) =>
+      AppLocalizations.of(context).prefMotionNote(scale.toStringAsFixed(2));
 
-  String get indigo => _t('Indigo', '靛蓝');
-  String get teal => _t('Teal', '青绿');
-  String get green => _t('Green', '森绿');
-  String get amber => _t('Amber', '琥珀');
-  String get rose => _t('Rose', '玫红');
-  String get violet => _t('Violet', '紫罗兰');
-  String get cyan => _t('Cyan', '湖蓝');
-  String get slate => _t('Slate', '石板灰');
-  String get tonalSpot => _t('Tonal spot', '柔和');
-  String get vibrant => _t('Vibrant', '鲜艳');
-  String get expressive => _t('Expressive', '表现力');
-  String get neutral => _t('Neutral', '中性');
-  String get monochrome => _t('Monochrome', '单色');
-  String get foundational => _t('Foundational', '基础');
-  String get excellent => _t('Excellent', '出色');
-  String get transformative => _t('Transformative', '变革');
+  String get indigo => AppLocalizations.of(context).prefIndigo;
+  String get teal => AppLocalizations.of(context).prefTeal;
+  String get green => AppLocalizations.of(context).prefGreen;
+  String get amber => AppLocalizations.of(context).prefAmber;
+  String get rose => AppLocalizations.of(context).prefRose;
+  String get violet => AppLocalizations.of(context).prefViolet;
+  String get cyan => AppLocalizations.of(context).prefCyan;
+  String get slate => AppLocalizations.of(context).prefSlate;
+  String get tonalSpot => AppLocalizations.of(context).prefTonalSpot;
+  String get vibrant => AppLocalizations.of(context).prefVibrant;
+  String get expressive => AppLocalizations.of(context).prefExpressive;
+  String get neutral => AppLocalizations.of(context).prefNeutral;
+  String get monochrome => AppLocalizations.of(context).prefMonochrome;
+  String get foundational => AppLocalizations.of(context).intensityFoundational;
+  String get excellent => AppLocalizations.of(context).intensityExcellent;
+  String get transformative =>
+      AppLocalizations.of(context).intensityTransformative;
 }

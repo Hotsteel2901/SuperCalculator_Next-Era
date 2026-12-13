@@ -1,3 +1,5 @@
+import '../dial.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/prism_ui.dart' as p;
@@ -121,7 +123,7 @@ class SectionHeader extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-  final IconData? icon;
+  final DialSymbol? icon;
   final Widget? trailing;
   final EdgeInsetsGeometry padding;
 
@@ -141,7 +143,11 @@ class SectionHeader extends StatelessWidget {
                 color: scheme.secondaryContainer,
                 shape: const CircleBorder(),
               ),
-              child: Icon(icon, size: 18, color: scheme.onSecondaryContainer),
+              child: DialIcon(
+                icon,
+                size: 18,
+                color: scheme.onSecondaryContainer,
+              ),
             ),
             const SizedBox(width: 12),
           ],
@@ -186,7 +192,7 @@ class StatusPill extends StatelessWidget {
   });
 
   final String label;
-  final IconData? icon;
+  final DialSymbol? icon;
   final Color? color;
   final bool compact;
 
@@ -206,7 +212,7 @@ class StatusPill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             if (icon != null) ...<Widget>[
-              Icon(icon, size: compact ? 13 : 15, color: tone),
+              DialIcon(icon, size: compact ? 13 : 15, color: tone),
               const SizedBox(width: 5),
             ],
             // Pills live in tight spots (hero corners, plot toolbars); a long
@@ -240,16 +246,21 @@ class SettingsTile extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.enabled = true,
-    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    this.controlGroup = false,
+    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
     super.key,
   });
 
   final String title;
   final String? subtitle;
-  final IconData? icon;
+  final DialSymbol? icon;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool enabled;
+
+  /// Only multi-button groups may flow below the label. Switches and
+  /// navigation indicators always occupy the ListRow's centered end slot.
+  final bool controlGroup;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -258,16 +269,32 @@ class SettingsTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final content = LayoutBuilder(
       builder: (context, bounds) {
+        final em = MediaQuery.textScalerOf(context).scale(16);
+        final insets = padding.resolve(Directionality.of(context));
+        final available = bounds.maxWidth - insets.horizontal;
+        final showLeading = icon != null && available >= 120 + 4 * em;
+        // Prism caps a trailing item's width at half of the shared space.
+        // Reserve that end slot for the control, never for a wrapped caption.
         final stacked =
+            controlGroup &&
             trailing != null &&
-            (bounds.maxWidth < 395 ||
-                MediaQuery.textScalerOf(context).scale(1) > 1.35);
+            available <
+                (showLeading ? 48 : 12) + 300 + (em - 16).clamp(0, 100) * 3;
+        final end = trailing == null
+            ? null
+            : ConstrainedBox(
+                key: ValueKey('trailing:$title'),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                child: Center(widthFactor: 1, heightFactor: 1, child: trailing),
+              );
         final row = p.ListRow(
+          key: ValueKey('setting:$title'),
           minHeight: 48,
-          padding: padding.resolve(Directionality.of(context)),
-          leading: icon == null
+          minVerticalPadding: 4,
+          padding: insets,
+          leading: !showLeading
               ? null
-              : Icon(
+              : DialIcon(
                   icon,
                   size: 22,
                   color: enabled ? scheme.primary : scheme.outline,
@@ -288,7 +315,7 @@ class SettingsTile extends StatelessWidget {
                     color: enabled ? scheme.onSurfaceVariant : scheme.outline,
                   ),
                 ),
-          trailing: stacked ? null : trailing,
+          trailing: stacked ? null : end,
         );
         if (!stacked) return row;
         return Column(
@@ -299,16 +326,23 @@ class SettingsTile extends StatelessWidget {
               alignment: AlignmentDirectional.centerEnd,
               child: Padding(
                 padding: const EdgeInsetsDirectional.only(end: 12, bottom: 6),
-                child: trailing,
+                child: end,
               ),
             ),
           ],
         );
       },
     );
-    return onTap == null || !enabled
-        ? content
-        : PressableScale(onTap: onTap, pressedScale: .972, child: content);
+    if (onTap == null || !enabled) return content;
+    return Semantics(
+      container: true,
+      button: true,
+      label: title,
+      hint: subtitle,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: PressableScale(onTap: onTap, pressedScale: .972, child: content),
+    );
   }
 }
 
@@ -325,21 +359,32 @@ class SettingsSwitchTile extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-  final IconData? icon;
+  final DialSymbol? icon;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return SettingsTile(
-      title: title,
-      subtitle: subtitle,
-      icon: icon,
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: title,
+      hint: subtitle,
+      toggled: value,
+      enabled: true,
       onTap: () => onChanged(!value),
-      trailing: p.Switch(
-        value: value,
-        onChanged: onChanged,
-        semanticLabel: title,
+      child: SettingsTile(
+        title: title,
+        subtitle: subtitle,
+        icon: icon,
+        onTap: () => onChanged(!value),
+        trailing: ExcludeFocus(
+          child: p.Switch(
+            value: value,
+            onChanged: onChanged,
+            semanticLabel: title,
+          ),
+        ),
       ),
     );
   }
@@ -360,7 +405,7 @@ class SettingsChoice<T> extends StatelessWidget {
   final List<T> values;
   final T selected;
   final String Function(T value) labelOf;
-  final IconData Function(T value)? iconOf;
+  final DialSymbol Function(T value)? iconOf;
   final ValueChanged<T> onSelected;
 
   @override
@@ -386,7 +431,7 @@ class SettingsChoice<T> extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(iconOf!(value), size: 16),
+                  DialIcon(iconOf!(value), size: 16),
                   const SizedBox(width: 6),
                   Flexible(child: Text(labelOf(value))),
                 ],
@@ -414,7 +459,7 @@ class SettingsSlider extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-  final IconData? icon;
+  final DialSymbol? icon;
   final double value;
   final double min;
   final double max;
@@ -433,7 +478,7 @@ class SettingsSlider extends StatelessWidget {
           Row(
             children: <Widget>[
               if (icon != null) ...<Widget>[
-                Icon(icon, size: 22, color: scheme.onSurfaceVariant),
+                DialIcon(icon, size: 22, color: scheme.onSurfaceVariant),
                 const SizedBox(width: 14),
               ],
               Expanded(
@@ -485,7 +530,7 @@ class SettingsActionTile extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-  final IconData? icon;
+  final DialSymbol? icon;
   final Widget? trailing;
   final VoidCallback onTap;
 
@@ -496,7 +541,7 @@ class SettingsActionTile extends StatelessWidget {
       subtitle: subtitle,
       icon: icon,
       onTap: onTap,
-      trailing: trailing ?? const Icon(Icons.chevron_right_rounded, size: 22),
+      trailing: trailing ?? const DialIcon(Dial.chevronRight, size: 22),
     );
   }
 }
@@ -608,7 +653,7 @@ class WorkbenchChip extends StatelessWidget {
               p.IconButton(
                 tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
                 onPressed: onDeleted,
-                icon: const Icon(Icons.close_rounded, size: 18),
+                icon: const DialIcon(Dial.close, size: 18),
               ),
           ],
         ),

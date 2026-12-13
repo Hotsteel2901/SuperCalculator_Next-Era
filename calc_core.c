@@ -32,6 +32,7 @@
 #include <float.h>
 #include <limits.h>
 #include <stdint.h>
+#include <errno.h>
 
 #if defined(__GNUC__) || defined(__clang__)
 #define SC_MAYBE_UNUSED __attribute__((unused))
@@ -437,7 +438,12 @@ static double apply_func(FuncId f, double v) {
     switch (f) {
         case F_SIN:  return sin(v);
         case F_COS:  return cos(v);
-        case F_TAN:  return tan(v);
+        case F_TAN:
+            if (fabs(cos(v)) < 1e-15) {
+                set_error("tan() undefined at an odd multiple of pi/2");
+                return NAN;
+            }
+            return tan(v);
         case F_LOG:
         case F_LOG10:
             if (v <= 0.0) { set_error("log() domain error: argument must be > 0"); return NAN; }
@@ -529,7 +535,9 @@ static int eval_rpn(const RPN* rpn, int nrpn, double x, double y, double* result
                     case '/': stack[sp++] = b != 0.0 ? a / b : (set_error("Division by zero"), NAN); break;
                     case '%': stack[sp++] = b != 0.0 ? fmod(a, b) : (set_error("Modulo by zero"), NAN); break;
                     case '^':
-                        if (a == 0.0 && b < 0.0) {
+                        if (b == 2.0) {
+                            stack[sp++] = a * a;
+                        } else if (a == 0.0 && b < 0.0) {
                             set_error("Division by zero (0^negative)");
                             stack[sp++] = NAN;
                         } else if (a < 0.0 && floor(b) != b) {
@@ -584,6 +592,40 @@ static int eval_rpn(const RPN* rpn, int nrpn, double x, double y, double* result
     return 0;
 }
 
+
+/* Post-order constant folding of the validated program. Only a contiguous,
+ * literal-only suffix is considered; x/y and user callbacks are never run at
+ * compile time. Use the exact evaluator rules rather than reassociate floating
+ * point operations. Invalid domains retain their instruction and report the
+ * original error on evaluation, not on validation. */
+static int fold_constants(RPN* code, int count) {
+    int used = 0;
+    for (int i = 0; i < count; ++i) {
+        const RPN op = code[i];
+        int arity = 0;
+        if (op.tag == 3) arity = 1;
+        if (op.tag == 2) arity = (op.op == '~' || op.op == '!') ? 1 : 2;
+        const int first = used - arity;
+        code[used++] = op;
+        if (!arity || first < 0 || code[first].tag != 0 ||
+            (arity == 2 && code[first + 1].tag != 0)) continue;
+        double value = 0.0;
+        const int saved_errno = errno;
+        const unsigned calls = g_custom_calls;
+        char saved_error[sizeof(g_error)];
+        memcpy(saved_error, g_error, sizeof(saved_error));
+        const int status = eval_rpn(code + first, arity + 1, 0., 0., &value);
+        memcpy(g_error, saved_error, sizeof(g_error));
+        g_custom_calls = calls;
+        errno = saved_errno;
+        if (status == 0 && isfinite(value)) {
+            code[first].num = value;
+            used = first + 1;
+        }
+    }
+    return used;
+}
+
 static int compile_expression(const char* expr, RPN* rpn, int* count) {
     if (!expr || !rpn || !count) {
         set_error("Invalid expression compiler argument");
@@ -594,7 +636,7 @@ static int compile_expression(const char* expr, RPN* rpn, int* count) {
     if (token_count < 0) return -1;
     const int rpn_count = shunt(toks, token_count, rpn, MAX_RPN);
     if (rpn_count < 0) return -1;
-    *count = rpn_count;
+    *count = fold_constants(rpn, rpn_count);
     return 0;
 }
 

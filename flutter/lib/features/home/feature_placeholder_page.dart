@@ -1,3 +1,5 @@
+import '../../core/ui/dial.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/design_tokens.dart';
@@ -12,7 +14,7 @@ class FeaturePlaceholderPage extends StatelessWidget {
   });
 
   final String title;
-  final IconData icon;
+  final DialSymbol icon;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +39,7 @@ class FeaturePlaceholderPage extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        Icon(icon, size: 48, color: scheme.primary),
+                        DialIcon(icon, size: 48, color: scheme.primary),
                         SizedBox(height: tokens.cardGap),
                         Text(
                           title,

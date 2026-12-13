@@ -1,3 +1,10 @@
+import '../../l10n/math_strings.dart';
+import '../../core/compute/computation.dart';
+import '../../core/compute/local_assistant.dart';
+import '../../core/ui/repair_strip.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../core/ui/dial.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -206,7 +213,7 @@ class QuickInputPanel extends ConsumerStatefulWidget {
   ConsumerState<QuickInputPanel> createState() => _QuickInputPanelState();
 }
 
-enum _PanelView { symbols, history }
+enum _PanelView { symbols, numbers, history }
 
 class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   final List<TextEditingValue> _undo = <TextEditingValue>[];
@@ -230,6 +237,9 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   @override
   void initState() {
     super.initState();
+    _prior = _snapshot();
+    widget.target.addListener(_track);
+    if (_desk) _view = _PanelView.numbers;
     _loadStore();
     // Never steal focus from an actively edited external field when embedded;
     // when opened as a sheet/dialog, keep the embedded live editor ready so
@@ -238,6 +248,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
 
   @override
   void dispose() {
+    widget.target.removeListener(_track);
     _repeat?.cancel();
     _search.dispose();
     _editorFocus.dispose();
@@ -252,7 +263,10 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
 
   Future<void> _loadStore() async {
     final store = await QuickSymbolStore.load();
-    if (!mounted) return;
+    if (!mounted) {
+      store.dispose();
+      return;
+    }
     setState(() => _store = store);
   }
 
@@ -281,19 +295,133 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   }
 
   void _pushUndo(TextEditingValue value) {
+    if (value.text.length > 2048) return;
     _undo.add(value);
     if (_undo.length > 80) _undo.removeAt(0);
     _redo.clear();
   }
 
+  late TextEditingValue _prior;
+  bool _internal = false;
+  bool get _desk => widget.mode.startsWith('calculator');
+  bool get _degrees => widget.mode == 'calculator-deg';
+  int get _limit => _desk ? PocketEngine.maxLength : 2048;
+  bool get _composing => MathEdit.composing(widget.target.value);
+  EditorIssue? _issue(TextEditingValue v) => LocalAssistant.diagnose(
+    v,
+    mode: widget.mode,
+    degrees: _degrees,
+    sampleX: widget.sampleX,
+  );
+
+  @override
+  void didUpdateWidget(covariant QuickInputPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.target != oldWidget.target) {
+      oldWidget.target.removeListener(_track);
+      _prior = _snapshot();
+      _undo.clear();
+      _redo.clear();
+      widget.target.addListener(_track);
+    }
+  }
+
+  void _track() {
+    if (_composing || _internal) return;
+    final now = _snapshot();
+    if (_prior.text != now.text) _pushUndo(_prior);
+    _prior = now;
+  }
+
   void _setValue(TextEditingValue value) {
-    widget.target.value = value;
-    widget.onChanged(value.text);
+    if (_composing) return;
+    _internal = true;
+    try {
+      widget.target.value = value;
+      _prior = _snapshot();
+      widget.onChanged(value.text);
+    } finally {
+      _internal = false;
+    }
+  }
+
+  void _adopt(TextEditingValue value) {
+    if (_composing) return;
+    final old = _snapshot();
+    if (value == old) return;
+    if (value.text.length > _limit && value.text.length >= old.text.length) {
+      _warn(AppLocalizations.of(context).issueLength);
+      return;
+    }
+    if (old.text != value.text) _pushUndo(old);
+    _setValue(value);
+    if (_haptics) HapticFeedback.selectionClick();
+  }
+
+  void _warn(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  Future<void> _paste() async {
+    if (_composing) return;
+    final l = AppLocalizations.of(context), old = _snapshot();
+    try {
+      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      if (!mounted || old != _snapshot() || _composing) return;
+      if (text == null || text.trim().isEmpty) {
+        _warn(l.pocketEmptyClipboard);
+        return;
+      }
+      if (text.length > _limit) {
+        _warn(l.issueLength);
+        return;
+      }
+      final plain = ExpressionIntelligence.normalizePaste(text.trim());
+      if (old.text.length -
+              old.selection.end +
+              old.selection.start +
+              plain.length >
+          _limit) {
+        _warn(l.issueLength);
+        return;
+      }
+      _adopt(MathEdit.splice(old, plain));
+    } on Object {
+      _warn(l.pocketEmptyClipboard);
+    }
+  }
+
+  void _type(String k) {
+    if (_composing) return;
+    final old = _snapshot();
+    final result = MathEdit.key(old, k);
+    if (result == old && old.text.length >= _limit && k != '⌫') {
+      _warn(AppLocalizations.of(context).issueLength);
+      return;
+    }
+    _adopt(result);
+  }
+
+  void _offer(EditOffer offer) {
+    _adopt(offer.edit);
+    final fn = offer.function;
+    if (fn != null) {
+      for (final item in SymbolCatalog.all) {
+        if (item.insertion.startsWith('$fn(')) {
+          _store?.recordUsage(item.id);
+          break;
+        }
+      }
+    }
   }
 
   bool get _haptics => ref.read(appSettingsProvider).haptics;
 
   void _moveCaret(int delta) {
+    if (_composing) return;
     final value = _snapshot();
     final next = (value.selection.baseOffset + delta)
         .clamp(0, value.text.length)
@@ -305,10 +433,26 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   }
 
   void _insert(MathSymbol symbol) {
+    if (_composing) return;
     final value = _snapshot();
     final selection = value.selection;
     final selectedText = selection.textInside(value.text);
-    _pushUndo(value);
+    if (symbol.insertion == '(' ||
+        symbol.insertion == ')' ||
+        symbol.insertion == ',') {
+      _type(symbol.insertion);
+      _store?.recordUsage(symbol.id);
+      return;
+    }
+    final name = symbol.insertion.split('(').first;
+    if (ExpressionIntelligence.knownFunctions.contains(name) &&
+        symbol.insertion.contains('(') &&
+        RegExp(r'^\w+\(,*\)$').hasMatch(symbol.insertion)) {
+      final slots = symbol.insertion.split(',').length;
+      _adopt(LocalAssistant.call(value, name, slots: slots));
+      _store?.recordUsage(symbol.id);
+      return;
+    }
 
     String replacement;
     int caret;
@@ -347,7 +491,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
       selection.end,
       replacement,
     );
-    _setValue(
+    _adopt(
       TextEditingValue(
         text: text,
         selection: TextSelection.collapsed(
@@ -355,62 +499,10 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
         ),
       ),
     );
-    if (_haptics) HapticFeedback.selectionClick();
     _store?.recordUsage(symbol.id);
   }
 
-  void _applyCompletion(SmartCompletionItem item) {
-    final value = _snapshot();
-    final selection = value.selection;
-    _pushUndo(value);
-    final replaceStart = math.max(0, selection.start - item.replaceLength);
-    final text = value.text.replaceRange(
-      replaceStart,
-      selection.end,
-      item.insertText,
-    );
-    final caret = (replaceStart + item.insertText.length - item.caretBack)
-        .clamp(0, text.length)
-        .toInt();
-    _setValue(
-      TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: caret),
-      ),
-    );
-    if (_haptics) HapticFeedback.selectionClick();
-  }
-
-  void _applyFix(ExpressionFixSuggestion fix) {
-    if (fix.fixedExpression.isEmpty) return;
-    _pushUndo(_snapshot());
-    _setValue(
-      TextEditingValue(
-        text: fix.fixedExpression,
-        selection: TextSelection.collapsed(offset: fix.fixedExpression.length),
-      ),
-    );
-    if (_haptics) HapticFeedback.mediumImpact();
-  }
-
-  void _backspace() {
-    final value = _snapshot();
-    final selection = value.selection;
-    final start = selection.start == selection.end
-        ? math.max(0, selection.start - 1)
-        : selection.start;
-    if (start == selection.end) return;
-    _pushUndo(value);
-    final text = value.text.replaceRange(start, selection.end, '');
-    _setValue(
-      TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: start),
-      ),
-    );
-    if (_haptics) HapticFeedback.selectionClick();
-  }
-
+  void _backspace() => _type('⌫');
   void _startRepeatBackspace() {
     _backspace();
     _repeat?.cancel();
@@ -426,6 +518,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   }
 
   void _clear() {
+    if (_composing) return;
     if (widget.target.text.isEmpty) return;
     _pushUndo(_snapshot());
     _setValue(
@@ -437,13 +530,15 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   }
 
   void _undoStep() {
-    if (_undo.isEmpty) return;
+    if (_composing) return;
+    if (_undo.isEmpty || _composing) return;
     _redo.add(_snapshot());
     _setValue(_undo.removeLast());
   }
 
   void _redoStep() {
-    if (_redo.isEmpty) return;
+    if (_composing) return;
+    if (_redo.isEmpty || _composing) return;
     _undo.add(_snapshot());
     _setValue(_redo.removeLast());
   }
@@ -457,8 +552,9 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   }
 
   void _submit() {
+    if (_composing) return;
     final text = widget.target.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || (_issue(_snapshot())?.blocking ?? false)) return;
     if (!widget.embedded) {
       _close();
     }
@@ -466,6 +562,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   }
 
   void _replaceWith(String expression) {
+    if (_composing) return;
     _pushUndo(_snapshot());
     _setValue(
       TextEditingValue(
@@ -510,15 +607,98 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (_searchFocus.hasFocus || _editorFocus.hasFocus) {
-      if (event.logicalKey == LogicalKeyboardKey.escape) {
-        _escape();
+    if (event is KeyUpEvent ||
+        _composing ||
+        MathEdit.composing(_search.value)) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey, h = HardwareKeyboard.instance;
+    if (key == LogicalKeyboardKey.escape) {
+      _escape();
+      return KeyEventResult.handled;
+    }
+    if (_searchFocus.hasFocus) return KeyEventResult.ignored;
+    if (h.isControlPressed || h.isMetaPressed) {
+      if (key == LogicalKeyboardKey.keyZ && !h.isShiftPressed) {
+        _undoStep();
+      } else if (key == LogicalKeyboardKey.keyY ||
+          key == LogicalKeyboardKey.keyZ && h.isShiftPressed) {
+        _redoStep();
+      } else if (key == LogicalKeyboardKey.keyV) {
+        _paste();
+      } else if (key == LogicalKeyboardKey.keyF) {
+        _changeView(_PanelView.symbols);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _searchFocus.requestFocus();
+        });
+      } else {
+        return KeyEventResult.ignored;
+      }
+      return KeyEventResult.handled;
+    }
+    if (h.isAltPressed) {
+      final n = int.tryParse(key.keyLabel);
+      if (n == null || n < 1 || n > 3) return KeyEventResult.ignored;
+      final v = _snapshot(), issue = _issue(v);
+      if (issue != null && issue.options.length >= n) {
+        _adopt(issue.options[n - 1]);
+      } else if (issue == null) {
+        final options = _offers(v);
+        if (n > options.length) return KeyEventResult.ignored;
+        _offer(options[n - 1]);
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.tab && !h.isShiftPressed) {
+      final entry = _snapshot();
+      if (entry.selection.end < entry.text.length &&
+          RegExp(r'[,)]').hasMatch(entry.text.substring(entry.selection.end))) {
+        _type('next');
+        return KeyEventResult.handled;
+      }
+    }
+    if (_editorFocus.hasFocus) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.backspace) {
+      _backspace();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.delete) {
+      _clear();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.f9) {
+      _type('±');
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.equal && !h.isShiftPressed) {
+      if (_view == _PanelView.symbols &&
+          _focusedId != null &&
+          _keyFocus[_focusedId]?.hasFocus == true) {
+        final item = _activeSymbols()
+            .where((v) => v.id == _focusedId)
+            .firstOrNull;
+        if (item != null) _insert(item);
+      } else {
+        _submit();
+      }
+      return KeyEventResult.handled;
+    }
+    final value = event.character ?? key.keyLabel;
+    if (RegExp(r'^[0-9a-zA-Z()+\-\*/^.!%,]$').hasMatch(value)) {
+      _type(value);
+      return KeyEventResult.handled;
+    }
+    if (_view == _PanelView.numbers) {
+      if (key == LogicalKeyboardKey.arrowLeft ||
+          key == LogicalKeyboardKey.arrowRight) {
+        _moveCaret(key == LogicalKeyboardKey.arrowLeft ? -1 : 1);
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
     }
-    final key = event.logicalKey;
+
     final symbols = _activeSymbols();
     if (symbols.isEmpty && key != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
@@ -567,440 +747,361 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final history = ref.watch(calculationHistoryProvider);
-
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
+      children: [
         _buildHeader(context),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         _buildLiveEditorAndDiagnostics(context),
-        const SizedBox(height: 8),
-        _buildSearch(context),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         if (_view == _PanelView.history)
           Expanded(child: _buildHistory(context, history))
-        else ...<Widget>[
+        else if (_view == _PanelView.numbers)
+          Expanded(child: _numberGrid(context))
+        else ...[
+          _buildSearch(context),
+          const SizedBox(height: 5),
           _buildTabs(context),
           if (_query.isEmpty && !_favoritesView && !_recentsView)
             _buildSuggested(context),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           Expanded(child: _buildGrid(context)),
         ],
-        const SizedBox(height: 8),
-        _buildActions(context),
-        const SizedBox(height: 2),
-        Text(
-          nextEraText(
-            context,
-            'Type directly or tap keys · long-press pins · Ctrl/⌘+Z undo',
-            '支持直接键入与点选符号联动 · 长按收藏 · Ctrl/⌘+Z 撤销',
-          ),
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 10.5),
+        const SizedBox(height: 4),
+        ValueListenableBuilder(
+          valueListenable: widget.target,
+          builder: (context, _, child) => _buildActions(context),
         ),
       ],
     );
-
     return InlineBack(
       active: _query.isNotEmpty || _view == _PanelView.history,
       dismiss: _dismissInline,
-      builder: (context, progress) => CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
-              _undoStep,
-          const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _undoStep,
-          const SingleActivator(LogicalKeyboardKey.keyY, control: true):
-              _redoStep,
-          const SingleActivator(LogicalKeyboardKey.keyY, meta: true): _redoStep,
-          const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
-            _searchFocus.requestFocus();
+      builder: (context, progress) => Focus(
+        autofocus: !widget.embedded,
+        focusNode: _gridFocus,
+        onKeyEvent: _handleKey,
+        child: LayoutBuilder(
+          builder: (context, limits) {
+            // A landscape phone should not force the user to scroll
+            // past the editor before they can type a single digit.
+            final split =
+                _view == _PanelView.numbers &&
+                limits.maxWidth >= 570 &&
+                limits.maxHeight >= 185 &&
+                limits.maxHeight < 500;
+            final minHeight =
+                (_view == _PanelView.numbers ? 480 : 516) *
+                MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+            return Opacity(
+              opacity: 1 - progress * .65,
+              child: Transform.translate(
+                offset: Offset(28 * progress, 0),
+                child: split
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              children: [
+                                _buildHeader(context),
+                                const SizedBox(height: 5),
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    child: _buildLiveEditorAndDiagnostics(
+                                      context,
+                                    ),
+                                  ),
+                                ),
+                                ValueListenableBuilder(
+                                  valueListenable: widget.target,
+                                  builder: (context, _, child) =>
+                                      _buildActions(context),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: _numberGrid(context)),
+                        ],
+                      )
+                    : limits.maxHeight < minHeight
+                    ? SingleChildScrollView(
+                        child: SizedBox(height: minHeight, child: content),
+                      )
+                    : content,
+              ),
+            );
           },
-          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () {
-            _searchFocus.requestFocus();
-          },
-        },
-        child: Focus(
-          focusNode: _gridFocus,
-          onKeyEvent: _handleKey,
-          child: LayoutBuilder(
-            builder: (context, limits) {
-              final minHeight =
-                  608 *
-                  MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
-              return Opacity(
-                opacity: 1 - progress * .65,
-                child: Transform.translate(
-                  offset: Offset(28 * progress, 0),
-                  child: limits.maxHeight < minHeight
-                      ? SingleChildScrollView(
-                          child: SizedBox(height: minHeight, child: content),
-                        )
-                      : content,
-                ),
-              );
-            },
-          ),
         ),
       ),
     );
   }
 
+  void _changeView(_PanelView view) {
+    if (_composing || MathEdit.composing(_search.value)) return;
+    if (view == _PanelView.numbers) {
+      _search.clear();
+      _query = '';
+    }
+    setState(() => _view = view);
+    _gridFocus.requestFocus();
+  }
+
   Widget _buildHeader(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tokens = SuperCalcDesignTokens.of(context);
+    final l = AppLocalizations.of(context);
+    final s = Theme.of(context).colorScheme;
     return Row(
-      children: <Widget>[
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: ShapeDecoration(
-            gradient: LinearGradient(
-              colors: <Color>[scheme.primary, scheme.tertiary],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            shape: const SquircleBorder(radius: 12),
-          ),
-          child: Icon(
-            Icons.keyboard_alt_rounded,
-            size: 18,
-            color: scheme.onPrimary,
-          ),
-        ),
-        const SizedBox(width: 10),
+      children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                nextEraText(context, 'Smart quick input', '智能快捷输入'),
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              Text(
-                nextEraText(
-                  context,
-                  'Live editor · auto-fix · smart completions',
-                  '实时编辑 · 全能纠错 · 上下文智能补全',
-                ),
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-        AnimatedContainer(
-          duration: tokens.scaled(const Duration(milliseconds: 200)),
-          decoration: ShapeDecoration(
-            color: _view == _PanelView.history
-                ? scheme.secondaryContainer
-                : Colors.transparent,
-            shape: const StadiumBorder(),
-          ),
-          child: AppTooltip(
-            message: nextEraText(context, 'Recent expressions', '最近表达式'),
-            child: p.IconButton(
-              onPressed: () => setState(
-                () => _view = _view == _PanelView.history
-                    ? _PanelView.symbols
-                    : _PanelView.history,
-              ),
-              icon: Icon(
-                _view == _PanelView.history
-                    ? Icons.keyboard_rounded
-                    : Icons.history_rounded,
-              ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final entry in [
+                  (_PanelView.numbers, l.assistNumeric),
+                  (_PanelView.symbols, l.assistSymbols),
+                ])
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: Semantics(
+                      selected: entry.$1 == _view,
+                      child: WorkbenchChip(
+                        key: ValueKey('assist-${entry.$1.name}'),
+                        onPressed: () => _changeView(entry.$1),
+                        backgroundColor: _view == entry.$1
+                            ? s.primaryContainer
+                            : s.surfaceContainerHigh,
+                        label: Text(
+                          entry.$2,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: entry.$1 == _view
+                                ? s.onPrimaryContainer
+                                : s.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
-        AppTooltip(
-          message: MaterialLocalizations.of(context).closeButtonTooltip,
-          child: p.IconButton(
-            onPressed: _close,
-            icon: const Icon(Icons.close_rounded),
+        p.IconButton(
+          key: const ValueKey('assist-history'),
+          tooltip: AppLocalizations.of(context).uiRecentExpressions,
+          onPressed: () => _changeView(
+            _view == _PanelView.history
+                ? _PanelView.symbols
+                : _PanelView.history,
           ),
+          icon: DialIcon(
+            _view == _PanelView.history ? Dial.keyboard : Dial.history,
+          ),
+        ),
+        p.IconButton(
+          tooltip: l.assistClose,
+          icon: const DialIcon(Dial.close),
+          onPressed: _close,
         ),
       ],
     );
   }
 
-  /// Live editable expression box + caret nudge + real-time diagnostics +
-  /// one-tap fix chips + context-aware completions.
-  Widget _buildLiveEditorAndDiagnostics(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tokens = SuperCalcDesignTokens.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+  Widget _numberGrid(BuildContext context) {
+    const keys = [
+      '7',
+      '8',
+      '9',
+      '/',
+      '(',
+      '4',
+      '5',
+      '6',
+      '*',
+      ')',
+      '1',
+      '2',
+      '3',
+      '-',
+      ',',
+      '0',
+      '.',
+      '±',
+      '+',
+      'E',
+      'ratio',
+      '^',
+      '%',
+      'pi',
+      'next',
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        final count = box.maxWidth < 258 ? 4 : 5;
+        final rows = (keys.length / count).ceil();
+        final min =
+            ref.watch(appSettingsProvider.select((s) => s.largeTouchTargets))
+            ? 56.0
+            : 48.0;
+        final height = ((box.maxHeight - rows * 5) / rows).clamp(min, 68.0);
+        return GridView.builder(
+          key: const ValueKey('assist-keypad'),
+          primary: false,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: count,
+            mainAxisExtent: height,
+            mainAxisSpacing: 5,
+            crossAxisSpacing: 5,
+          ),
+          itemCount: keys.length,
+          itemBuilder: (context, index) {
+            final k = keys[index];
+            return MathKey(
+              key: ValueKey('quick:$k'),
+              name: k,
+              height: height,
+              science: _desk,
+              onPressed: () => _type(k),
+            );
+          },
+        );
+      },
+    );
+  }
 
+  List<EditOffer> _offers(TextEditingValue v) => LocalAssistant.suggest(
+    v,
+    mode: widget.mode,
+    recent: [
+      for (final item in _store?.recentSymbols ?? <MathSymbol>[])
+        item.insertion.split('(').first,
+    ],
+  );
+  String _preview(TextEditingValue v, EditorIssue? issue, AppLocalizations l) {
+    if (MathEdit.composing(v)) return l.assistIme;
+    if (v.text.isEmpty) return l.assistReady;
+    if (issue?.blocking == true) return l.reasonName(issue!.reason);
+    if (_desk) {
+      final n = PocketEngine.evaluate(v.text, degrees: _degrees);
+      if (!n.ok) return l.problemName(n.problem!);
+      final frac = n.exact?.fraction;
+      return '= ${n.display()}${frac != null && frac.contains('/') ? ' · $frac' : ''}  ${_degrees ? 'DEG' : 'RAD'}';
+    }
+    final result = ExpressionIntelligence.analyze(
+      v.text,
+      mode: widget.mode,
+      sampleX: widget.sampleX,
+    );
+    final n = result.previewValue;
+    final exact = result.exactSymbolicPreview;
+    if (n == null || !n.isFinite) {
+      return issue == null ? l.issueSyntax : l.reasonName(issue.reason);
+    }
+    return '= ${formatNumber(n, precision: 9)}${exact == null ? '' : '  ·  $exact'}';
+  }
+
+  Widget _buildLiveEditorAndDiagnostics(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme,
+        l = AppLocalizations.of(context);
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: widget.target,
       builder: (context, value, _) {
-        final analysis = ExpressionIntelligence.analyze(
-          value.text,
-          mode: widget.mode,
-          sampleX: widget.sampleX,
-        );
-        final caret = value.selection.baseOffset
-            .clamp(0, value.text.length)
-            .toInt();
-        final completions = ExpressionIntelligence.completionsFor(
-          value.text,
-          caret,
-          mode: widget.mode,
-        );
-        final statusColor = analysis.isEmpty
-            ? scheme.onSurfaceVariant
-            : analysis.isValid
-            ? scheme.primary
-            : scheme.error;
-
-        final statusText = analysis.isEmpty
-            ? nextEraText(context, 'Empty', '待输入')
-            : analysis.isValid
-            ? nextEraText(context, 'Ready', '就绪')
-            : !analysis.isBalanced
-            ? nextEraText(context, 'Check brackets', '括号未闭合')
-            : analysis.hasTrailingOperator
-            ? nextEraText(context, 'Incomplete', '待补充')
-            : nextEraText(context, 'Needs fix', '可纠错');
-
-        return Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          decoration: ShapeDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.48),
-            shape: SquircleBorder(
-              radius: tokens.cornerSmall + 4,
-              side: BorderSide(
-                color: analysis.isEmpty
-                    ? scheme.outlineVariant.withValues(alpha: 0.5)
-                    : statusColor.withValues(alpha: 0.5),
+        final v = MathEdit.safe(value), issue = _issue(v), offers = _offers(v);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            WorkbenchField(
+              key: const ValueKey('assistant-editor'),
+              controller: widget.target,
+              focusNode: _editorFocus,
+              onChanged: widget.onChanged,
+              onSubmitted: (_) => _submit(),
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.done,
+              autocorrect: false,
+              enableSuggestions: false,
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                hintText: l.assistEditor,
+                isDense: true,
               ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // Top status & live value row
-              Row(
-                children: <Widget>[
-                  StatusPill(
-                    label: statusText,
-                    icon: analysis.isEmpty
-                        ? Icons.edit_outlined
-                        : analysis.isValid
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.error_outline_rounded,
-                    color: statusColor,
-                    compact: true,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _preview(v, issue, l),
+                    key: const ValueKey('quick-preview'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: issue?.blocking == true
+                          ? scheme.error
+                          : scheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  if (analysis.previewValue != null)
-                    Expanded(
-                      child: Text(
-                        analysis.exactSymbolicPreview != null
-                            ? '= ${formatNumber(analysis.previewValue!, precision: 8)} (≈ ${analysis.exactSymbolicPreview})'
-                            : '= ${formatNumber(analysis.previewValue!, precision: 8)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.w700,
-                              color: scheme.primary,
-                            ),
+                ),
+                _TinyCaretButton(
+                  icon: Dial.chevronLeft,
+                  tooltip: l.assistMoveLeft,
+                  onTap: () => _moveCaret(-1),
+                ),
+                _TinyCaretButton(
+                  icon: Dial.chevronRight,
+                  tooltip: l.assistMoveRight,
+                  onTap: () => _moveCaret(1),
+                ),
+                _TinyCaretButton(
+                  icon: Dial.nextSlot,
+                  tooltip: l.assistSlot,
+                  onTap: () => _type('next'),
+                ),
+                _TinyCaretButton(
+                  icon: Dial.paste,
+                  tooltip: l.assistPaste,
+                  onTap: _paste,
+                ),
+              ],
+            ),
+            if (issue != null &&
+                issue.reason != EditReason.emptySlot &&
+                issue.reason != EditReason.missingValue)
+              RepairStrip(issue: issue, original: v, apply: _adopt),
+            if (offers.isNotEmpty &&
+                (issue == null ||
+                    !issue.blocking ||
+                    issue.options.isEmpty ||
+                    issue.reason == EditReason.missingValue ||
+                    issue.reason == EditReason.emptySlot))
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final (i, offer) in offers.indexed)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: WorkbenchChip(
+                          key: ValueKey('offer-$i'),
+                          tooltip:
+                              '${l.suggestionGroup(offer.kind)} · ${offer.edit.text}',
+                          label: Text(
+                            '${i == 0 || offers[i - 1].kind != offer.kind ? '${l.suggestionGroup(offer.kind)}  ' : ''}${keyLegend(offer.label)}',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          onPressed: () => _offer(offer),
+                        ),
                       ),
-                    )
-                  else
-                    const Spacer(),
-                  // Caret nudge buttons for effortless precision editing on touch & desktop
-                  _TinyCaretButton(
-                    icon: Icons.chevron_left_rounded,
-                    tooltip: nextEraText(context, 'Move caret left', '光标左移'),
-                    onTap: () => _moveCaret(-1),
-                  ),
-                  const SizedBox(width: 2),
-                  _TinyCaretButton(
-                    icon: Icons.chevron_right_rounded,
-                    tooltip: nextEraText(context, 'Move caret right', '光标右移'),
-                    onTap: () => _moveCaret(1),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              // Keep one live Prism editor bound to the original controller.
-              WorkbenchField(
-                controller: widget.target,
-                focusNode: _editorFocus,
-                onChanged: widget.onChanged,
-                onSubmitted: (_) => _submit(),
-                keyboardType: TextInputType.text,
-                textInputAction: TextInputAction.done,
-                autocorrect: false,
-                enableSuggestions: true,
-                smartDashesType: SmartDashesType.disabled,
-                smartQuotesType: SmartQuotesType.disabled,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                ),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: nextEraText(
-                    context,
-                    'Type expression directly (e.g. 2sin(x) + x^2)',
-                    '可直接在此输入表达式（支持 2sin(x)、全角符号自动识别）',
-                  ),
-                  filled: true,
-                  fillColor: scheme.surface.withValues(alpha: 0.78),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 9,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: scheme.outlineVariant.withValues(alpha: 0.45),
-                    ),
-                  ),
+                  ],
                 ),
               ),
-              // Real-time error message + one-tap fix chips
-              if (analysis.suggestions.isNotEmpty ||
-                  (!analysis.isValid && analysis.errorMessage(isZh) != null))
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      if (!analysis.isValid &&
-                          analysis.errorMessage(isZh) != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            analysis.errorMessage(isZh)!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: scheme.error,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
-                        ),
-                      if (analysis.suggestions.isNotEmpty)
-                        SizedBox(
-                          height: 30,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: analysis.suggestions.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 6),
-                            itemBuilder: (context, idx) {
-                              final fix = analysis.suggestions[idx];
-                              final actionable = fix.fixedExpression.isNotEmpty;
-                              final bg =
-                                  fix.severity == DiagnosticSeverity.error
-                                  ? scheme.errorContainer
-                                  : scheme.tertiaryContainer;
-                              final fg =
-                                  fix.severity == DiagnosticSeverity.error
-                                  ? scheme.onErrorContainer
-                                  : scheme.onTertiaryContainer;
-                              return AppTooltip(
-                                message: fix.reason(isZh),
-                                child: PressableScale(
-                                  onTap: actionable
-                                      ? () => _applyFix(fix)
-                                      : null,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                    decoration: ShapeDecoration(
-                                      color: bg,
-                                      shape: const StadiumBorder(),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: <Widget>[
-                                        Icon(
-                                          actionable
-                                              ? Icons.auto_fix_high_rounded
-                                              : Icons.warning_amber_rounded,
-                                          size: 14,
-                                          color: fg,
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          fix.title(isZh),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: fg,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              // Smart context-aware completion chips
-              if (completions.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: SizedBox(
-                    height: 28,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: completions.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 5),
-                      itemBuilder: (context, idx) {
-                        final item = completions[idx];
-                        return AppTooltip(
-                          message: item.description(isZh),
-                          child: PressableScale(
-                            onTap: () => _applyCompletion(item),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                              ),
-                              decoration: ShapeDecoration(
-                                color: item.isHighlight
-                                    ? scheme.primaryContainer
-                                    : scheme.surfaceContainerHigh,
-                                shape: const StadiumBorder(),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                item.label,
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
-                                      fontFamily: 'monospace',
-                                      fontWeight: FontWeight.w700,
-                                      color: item.isHighlight
-                                          ? scheme.onPrimaryContainer
-                                          : scheme.onSurface,
-                                    ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          ],
         );
       },
     );
@@ -1019,12 +1120,9 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
           _recentsView = false;
         }),
         decoration: InputDecoration(
-          hintText: nextEraText(
-            context,
-            'Search 90+ symbols & templates (Ctrl+F)',
-            '搜索 90+ 数学符号、函数与模板（Ctrl+F）',
-          ),
-          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+          hintText: AppLocalizations.of(context)
+              .uiSearch90SymbolsTemplatesCtrlF,
+          prefixIcon: const DialIcon(Dial.search, size: 20),
           suffixIcon: _query.isEmpty
               ? null
               : p.IconButton(
@@ -1032,7 +1130,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                     _search.clear();
                     setState(() => _query = '');
                   },
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: const DialIcon(Dial.close, size: 18),
                 ),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 14,
@@ -1053,7 +1151,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
 
     Widget chip({
       required String label,
-      required IconData icon,
+      required DialSymbol icon,
       required bool selected,
       required VoidCallback onTap,
       int? count,
@@ -1078,7 +1176,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(
+              DialIcon(
                 icon,
                 size: 15,
                 color: selected
@@ -1119,8 +1217,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
         scrollDirection: Axis.horizontal,
         children: <Widget>[
           chip(
-            label: nextEraText(context, 'Pinned', '收藏'),
-            icon: Icons.star_rounded,
+            label: AppLocalizations.of(context).uiPinned,
+            icon: Dial.star,
             selected: _favoritesView,
             count: favorites.length,
             onTap: () => setState(() {
@@ -1132,8 +1230,8 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
           ),
           const SizedBox(width: 6),
           chip(
-            label: nextEraText(context, 'Recent', '最近'),
-            icon: Icons.history_rounded,
+            label: AppLocalizations.of(context).uiRecent,
+            icon: Dial.history,
             selected: _recentsView,
             count: recents.length,
             onTap: () => setState(() {
@@ -1146,7 +1244,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
           const SizedBox(width: 6),
           for (final group in SymbolGroup.values) ...<Widget>[
             chip(
-              label: nextEraText(context, group.labelEn, group.labelZh),
+              label: AppLocalizations.of(context).symbolTitle(group.labelEn),
               icon: group.icon,
               selected:
                   !_favoritesView &&
@@ -1176,10 +1274,10 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
       padding: const EdgeInsets.only(top: 6),
       child: Row(
         children: <Widget>[
-          Icon(Icons.auto_awesome_rounded, size: 15, color: scheme.tertiary),
+          DialIcon(Dial.autoAwesome, size: 15, color: scheme.tertiary),
           const SizedBox(width: 6),
           Text(
-            nextEraText(context, 'Frequent', '常用'),
+            AppLocalizations.of(context).uiFrequent,
             style: Theme.of(context).textTheme.labelSmall
                 ?.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -1227,26 +1325,16 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
 
     if (symbols.isEmpty) {
       final message = _query.isNotEmpty
-          ? nextEraText(context, 'No symbol matches that search', '没有匹配的符号')
+          ? AppLocalizations.of(context).uiNoSymbolMatchesThatSearch
           : _favoritesView
-          ? nextEraText(
-              context,
-              'Long-press a key to pin it here',
-              '长按任意按键即可收藏到这里',
-            )
-          : nextEraText(
-              context,
-              'Keys you use will appear here',
-              '使用过的按键会出现在这里',
-            );
+          ? AppLocalizations.of(context).uiLongPressAKeyToPinIt
+          : AppLocalizations.of(context).uiKeysYouUseWillAppearHere;
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
-              _query.isNotEmpty
-                  ? Icons.search_off_rounded
-                  : Icons.star_border_rounded,
+            DialIcon(
+              _query.isNotEmpty ? Dial.searchOff : Dial.starBorder,
               size: 40,
               color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
             ),
@@ -1323,18 +1411,14 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(
-              Icons.history_toggle_off_rounded,
+            DialIcon(
+              Dial.historyToggleOff,
               size: 40,
               color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
             ),
             const SizedBox(height: 10),
             Text(
-              nextEraText(
-                context,
-                'Expressions you plot will appear here',
-                '绘制过的表达式会显示在这里',
-              ),
+              AppLocalizations.of(context).uiExpressionsYouPlotWillAppearHere,
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: scheme.onSurfaceVariant),
             ),
@@ -1360,11 +1444,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                   color: scheme.primary.withValues(alpha: 0.1),
                   shape: tokens.keyShape(),
                 ),
-                child: Icon(
-                  Icons.add_chart_rounded,
-                  size: 16,
-                  color: scheme.primary,
-                ),
+                child: DialIcon(Dial.addChart, size: 16, color: scheme.primary),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -1379,7 +1459,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                           ?.copyWith(fontFamily: 'monospace'),
                     ),
                     Text(
-                      entry.result,
+                      AppLocalizations.of(context).mathOutput(entry.result),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelSmall
@@ -1388,7 +1468,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
                   ],
                 ),
               ),
-              const Icon(Icons.north_west_rounded, size: 16),
+              const DialIcon(Dial.northWest, size: 16),
             ],
           ),
         );
@@ -1401,7 +1481,7 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     final tokens = SuperCalcDesignTokens.of(context);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final narrow = constraints.maxWidth < 430;
+        final narrow = constraints.maxWidth < 325;
         return _buildActionRow(context, tokens, scheme, narrow: narrow);
       },
     );
@@ -1416,67 +1496,69 @@ class _QuickInputPanelState extends ConsumerState<QuickInputPanel> {
     return Row(
       children: <Widget>[
         _ActionIcon(
-          icon: Icons.undo_rounded,
-          tooltip: nextEraText(context, 'Undo', '撤销'),
+          icon: Dial.undo,
+          tooltip: AppLocalizations.of(context).pocketUndo,
           onPressed: _undo.isEmpty ? null : _undoStep,
         ),
         _ActionIcon(
-          icon: Icons.redo_rounded,
-          tooltip: nextEraText(context, 'Redo', '重做'),
+          icon: Dial.redo,
+          tooltip: AppLocalizations.of(context).pocketRedo,
           onPressed: _redo.isEmpty ? null : _redoStep,
         ),
         _ActionIcon(
-          icon: Icons.backspace_outlined,
-          tooltip: nextEraText(
-            context,
-            'Backspace (hold to repeat)',
-            '退格（长按连续删除）',
-          ),
+          icon: Dial.backspace,
+          tooltip: AppLocalizations.of(context).uiBackspaceHoldToRepeat,
           onPressed: _backspace,
           onLongPress: _startRepeatBackspace,
           onLongPressEnd: _stopRepeat,
         ),
         _ActionIcon(
-          icon: Icons.delete_sweep_outlined,
-          tooltip: nextEraText(context, 'Clear', '清空'),
+          icon: Dial.deleteSweep,
+          tooltip: AppLocalizations.of(context).clear,
           onPressed: _clear,
         ),
-        SizedBox(width: narrow ? 0 : 6),
-        const Spacer(),
-        if (!widget.embedded) ...<Widget>[
-          if (narrow)
-            AppTooltip(
-              message: nextEraText(context, 'Close', '关闭'),
-              child: p.IconButton(
-                onPressed: _close,
-                icon: const Icon(Icons.check_rounded),
-              ),
-            )
-          else
-            p.OutlinedButton(
-              onPressed: _close,
-              child: Text(nextEraText(context, 'Done', '完成')),
-            ),
-          SizedBox(width: narrow ? 4 : 8),
-        ],
-        Flexible(
+
+        const SizedBox(width: 4),
+        Expanded(
           child: ValueListenableBuilder<TextEditingValue>(
             valueListenable: widget.target,
             builder: (context, value, _) {
-              final enabled = value.text.trim().isNotEmpty;
+              final allow =
+                  value.text.trim().isNotEmpty &&
+                  !MathEdit.composing(value) &&
+                  !(_issue(value)?.blocking ?? false);
+              final title = _desk
+                  ? AppLocalizations.of(context).pocketEquals
+                  : narrow
+                  ? AppLocalizations.of(context).uiPlot
+                  : AppLocalizations.of(context).uiInsertPlot;
+              if (narrow) {
+                return Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: DialAction(
+                    key: const ValueKey('assist-submit'),
+                    icon: _desk ? Dial.calculate : Dial.playArrow,
+                    tooltip: title,
+                    onPressed: allow ? _submit : null,
+                  ),
+                );
+              }
               return p.FilledButton.icon(
-                onPressed: enabled ? _submit : null,
-                icon: const Icon(Icons.play_arrow_rounded),
+                key: const ValueKey('assist-submit'),
+                onPressed: allow ? _submit : null,
+                icon: DialIcon(
+                  _desk ? Dial.calculate : Dial.playArrow,
+                  color: allow ? scheme.onPrimary : scheme.outline,
+                ),
                 label: Text(
-                  narrow
-                      ? nextEraText(context, 'Plot', '绘制')
-                      : nextEraText(context, 'Insert & plot', '计算并绘制'),
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 style: p.ButtonStyle.from(
-                  minimumSize: Size(0, tokens.controlMinHeight - 4),
+                  minimumSize: Size(0, tokens.controlMinHeight),
                   backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
                 ),
               );
             },
@@ -1499,25 +1581,18 @@ class _TinyCaretButton extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final DialSymbol icon;
   final String tooltip;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return AppTooltip(
-      message: tooltip,
-      child: PressableScale(
-        onTap: onTap,
-        child: p.Surface(
-          shape: p.AppShape.all(8),
-          color: scheme.surfaceContainerHigh,
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Icon(icon, size: 16, color: scheme.onSurfaceVariant),
-          ),
-        ),
+    return SizedBox.square(
+      dimension: 44,
+      child: p.IconButton(
+        onPressed: onTap,
+        tooltip: tooltip,
+        icon: DialIcon(icon, size: 20),
       ),
     );
   }
@@ -1552,11 +1627,11 @@ class _SymbolKey extends StatelessWidget {
     return Semantics(
       button: true,
       label:
-          '${symbol.label} — ${nextEraText(context, symbol.descriptionEn, symbol.descriptionZh)}',
+          '${symbol.label} — ${AppLocalizations.of(context).symbolTitle(symbol.descriptionEn)}',
       child: AppTooltip(
         message:
-            '${nextEraText(context, symbol.descriptionEn, symbol.descriptionZh)}\n'
-            '${nextEraText(context, 'Long-press to pin', '长按收藏')}',
+            '${AppLocalizations.of(context).symbolTitle(symbol.descriptionEn)}\n'
+            '${AppLocalizations.of(context).uiLongPressToPin}',
         child: PressableScale(
           focusNode: focusNode,
           autofocus: autofocus,
@@ -1603,7 +1678,7 @@ class _SymbolKey extends StatelessWidget {
                   Positioned(
                     top: 3,
                     right: 3,
-                    child: Icon(Icons.star_rounded, size: 10, color: accent),
+                    child: DialIcon(Dial.star, size: 10, color: accent),
                   ),
               ],
             ),
@@ -1623,7 +1698,7 @@ class _ActionIcon extends StatelessWidget {
     this.onLongPressEnd,
   });
 
-  final IconData icon;
+  final DialSymbol icon;
   final String tooltip;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
@@ -1642,10 +1717,16 @@ class _ActionIcon extends StatelessWidget {
           onLongPressEnd: (_) => onLongPressEnd?.call(),
           child: p.IconButton.filled(
             onPressed: onPressed,
-            icon: Icon(icon, size: 20),
+            icon: DialIcon(
+              icon,
+              size: 20,
+              color: onPressed == null
+                  ? scheme.outline
+                  : scheme.onSurfaceVariant,
+            ),
             style: p.ButtonStyle.from(
               visualDensity: narrow
-                  ? const p.VisualDensity(horizontal: -2, vertical: -1)
+                  ? const p.VisualDensity(horizontal: -1, vertical: -1)
                   : null,
               backgroundColor: scheme.surfaceContainerHigh,
               foregroundColor: scheme.onSurfaceVariant,

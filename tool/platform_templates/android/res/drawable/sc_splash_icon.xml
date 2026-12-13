@@ -6,8 +6,8 @@
       Android 12+ splash animation (max 1000 ms per platform guidance; this one
       finishes in 620 ms so the app is reachable immediately).
 
-      Sequence: the mark settles from 0.86 scale, then the plotted curve is
-      drawn left to right while the axes fade in behind it. Nothing loops, so a
+      Sequence: the mark settles from 0.86 scale, then the radical is
+      drawn left to right while the equals sign appears. Nothing loops, so a
       cold start never shows a stalled frame.
     -->
 

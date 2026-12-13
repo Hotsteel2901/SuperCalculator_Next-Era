@@ -1,3 +1,5 @@
+import '../../core/ui/dial.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -35,7 +37,7 @@ class AboutPage extends StatelessWidget {
 
     return FeaturePageFrame(
       title: l10n.about,
-      icon: Icons.info_outline,
+      icon: Dial.info,
       subtitle: l10n.aboutTagline,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -48,8 +50,8 @@ class AboutPage extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Icon(
-                    Icons.calculate_outlined,
+                  DialIcon(
+                    Dial.calculate,
                     size: 48,
                     color: scheme.onPrimaryContainer,
                   ),
@@ -89,17 +91,17 @@ class AboutPage extends StatelessWidget {
           SizedBox(height: tokens.cardGap),
           FeatureCard(
             title: l10n.aboutAuthor,
-            icon: Icons.person_outline,
+            icon: Dial.person,
             child: const Column(
               children: <Widget>[
                 _LinkTile(
-                  icon: Icons.person_outline,
+                  icon: Dial.person,
                   title: '$_authorName · GitHub',
                   url: _githubProfileUrl,
                 ),
                 SoftDivider(),
                 _LinkTile(
-                  icon: Icons.person_outline,
+                  icon: Dial.person,
                   title: '$_authorName · Codeberg',
                   url: _codebergProfileUrl,
                 ),
@@ -109,17 +111,17 @@ class AboutPage extends StatelessWidget {
           SizedBox(height: tokens.cardGap),
           FeatureCard(
             title: l10n.aboutSourceCode,
-            icon: Icons.code,
+            icon: Dial.code,
             child: const Column(
               children: <Widget>[
                 _LinkTile(
-                  icon: Icons.code,
+                  icon: Dial.code,
                   title: 'GitHub',
                   url: _githubRepoUrl,
                 ),
                 SoftDivider(),
                 _LinkTile(
-                  icon: Icons.code,
+                  icon: Dial.code,
                   title: 'Codeberg',
                   url: _codebergRepoUrl,
                 ),
@@ -129,7 +131,7 @@ class AboutPage extends StatelessWidget {
           SizedBox(height: tokens.cardGap),
           FeatureCard(
             title: l10n.aboutLicense,
-            icon: Icons.gavel_outlined,
+            icon: Dial.gavel,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -146,7 +148,7 @@ class AboutPage extends StatelessWidget {
                   alignment: AlignmentDirectional.centerStart,
                   child: p.OutlinedButton.icon(
                     onPressed: () => _openUrl(context, _licenseUrl),
-                    icon: const Icon(Icons.open_in_new),
+                    icon: const DialIcon(Dial.openInNew),
                     label: Text(l10n.licenseView),
                   ),
                 ),
@@ -165,13 +167,9 @@ class AboutPage extends StatelessWidget {
                       minHeight: 64,
                       title: const Text('Prism UI 0.1.3'),
                       subtitle: Text(
-                        nextEraText(
-                          context,
-                          'Source, changes and licenses',
-                          '源码、修改说明与许可',
-                        ),
+                        AppLocalizations.of(context).uiSourceChangesAndLicenses,
                       ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
+                      trailing: const DialIcon(Dial.chevronRight),
                     ),
                   ),
                 ),
@@ -204,7 +202,7 @@ Future<void> _openUrl(BuildContext context, String url) async {
 class _LinkTile extends StatelessWidget {
   const _LinkTile({required this.icon, required this.title, required this.url});
 
-  final IconData icon;
+  final DialSymbol icon;
   final String title;
   final String url;
 
@@ -217,7 +215,7 @@ class _LinkTile extends StatelessWidget {
       child: p.ListRow(
         padding: EdgeInsets.zero,
         minHeight: 64,
-        leading: Icon(icon, color: scheme.primary),
+        leading: DialIcon(icon, color: scheme.primary),
         title: Text(title),
         subtitle: Text(
           url,
@@ -228,7 +226,7 @@ class _LinkTile extends StatelessWidget {
         ),
         trailing: p.IconButton(
           tooltip: l10n.copyLink,
-          icon: const Icon(Icons.copy_all_outlined),
+          icon: const DialIcon(Dial.copyAll),
           onPressed: () => _copyUrl(context, url),
         ),
       ),
@@ -263,7 +261,7 @@ class _PrismNoticeState extends State<_PrismNotice> {
   Widget build(BuildContext context) => FeaturePageFrame(
     title: 'Prism UI 0.1.3',
     subtitle: 'FlClash 3a20990 · prism_ui cae9a43 · GPL-3.0',
-    icon: Icons.gavel_outlined,
+    icon: Dial.gavel,
     child: FutureBuilder<String>(
       future: _notice,
       builder: (context, snapshot) {

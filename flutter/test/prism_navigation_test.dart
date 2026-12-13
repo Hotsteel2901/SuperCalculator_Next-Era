@@ -1,3 +1,4 @@
+import 'package:supercalculator_next_era/core/ui/dial.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -186,7 +187,11 @@ void main() {
       await tester.enterText(keyed('quick-expression'), '0.1+0.2');
       await frames(tester);
       expect(find.textContaining('= 0.3'), findsWidgets);
-      await tester.tap(find.byIcon(Icons.dialpad_rounded).first);
+      await tester.tap(
+        find
+            .byWidgetPredicate((w) => w is DialIcon && w.glyph == Dial.dialpad)
+            .first,
+      );
       await frames(tester);
       expect(find.byType(QuickInputPanel), findsOneWidget);
       await begin(tester);
@@ -407,10 +412,20 @@ void main() {
       );
       await tester.enterText(keyed('quick-expression'), 'sin(x)');
       await frames(tester);
-      await tester.tap(find.byIcon(Icons.dialpad_rounded).first);
+      await tester.tap(
+        find
+            .byWidgetPredicate((w) => w is DialIcon && w.glyph == Dial.dialpad)
+            .first,
+      );
       await frames(tester);
       expect(find.byType(QuickInputPanel), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.play_arrow_rounded).last);
+      await tester.tap(
+        find
+            .byWidgetPredicate(
+              (w) => w is DialIcon && w.glyph == Dial.playArrow,
+            )
+            .last,
+      );
       await frames(tester, 14);
       expect(back.current?.settings.name, '/plotting');
       expect(find.text('sin(x)'), findsWidgets);

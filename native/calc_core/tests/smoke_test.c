@@ -69,6 +69,19 @@ int main(void) {
     assert(sc_solve(context, "x^2 - 2", 1.0, -2.0, 2.0, 1e-10, 100, &result) == SC_OK);
     assert(fabs(result - sqrt(2.0)) < 1e-8);
 
+    /* Folded operands may surround, but never replace, live variables. */
+    assert(sc_evaluate(context, "sin(pi/2)+x*sqrt(4)+3^2-y", 3, 1, &result) == SC_OK);
+    assert(fabs(result - 15) < 1e-12);
+    assert(sc_evaluate(context, "sin(pi/2)+x*sqrt(4)+3^2-y", -2, 1, &result) == SC_OK);
+    assert(fabs(result - 5) < 1e-12);
+    assert(sc_evaluate(context, "tan(pi/2)", 0, 0, &result) == SC_CALCULATION_ERROR);
+    assert(sc_evaluate(context, "sqrt(-1)^0", 0, 0, &result) == SC_CALCULATION_ERROR);
+    assert(sc_evaluate(context, "(1e308*2)^0", 0, 0, &result) == SC_CALCULATION_ERROR);
+    assert(sc_evaluate(context, "7/(2-2)+x", 3, 0, &result) == SC_CALCULATION_ERROR);
+    assert(strstr(sc_last_error(context), "Division by zero") != NULL);
+    assert(sc_evaluate(context, "x*x+2^3", 2, 0, &result) == SC_OK && result == 12);
+    assert(sc_last_error(context)[0] == '\0');
+
     double ode_x[101] = {0.0};
     double ode_y[101] = {0.0};
     int32_t ode_count = 0;

@@ -1,3 +1,6 @@
+import '../../l10n/math_strings.dart';
+import '../../core/ui/dial.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +16,7 @@ import '../../core/ui/expressive/motion.dart';
 import '../../core/ui/feature_widgets.dart';
 import '../../core/ui/flight.dart';
 import '../../core/ui/prism_field.dart';
+import '../../core/ui/repair_strip.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../plotting/calculator_controller.dart';
 import '../plotting/quick_input_panel.dart';
@@ -38,7 +42,7 @@ class HomePage extends ConsumerWidget {
           title: Text(
             MediaQuery.sizeOf(context).width < 370 ||
                     MediaQuery.textScalerOf(context).scale(1) > 1.2
-                ? nextEraText(context, 'SuperCalculator', '超级计算器')
+                ? AppLocalizations.of(context).uiSupercalculator
                 : l10n.appTitle,
             style: Theme.of(context).textTheme.titleLarge,
             maxLines: 1,
@@ -49,13 +53,13 @@ class HomePage extends ConsumerWidget {
               key: const ValueKey('home-about'),
               tooltip: l10n.about,
               onPressed: () => openWorkbench(context, '/settings/about'),
-              icon: const Icon(Icons.info_outline_rounded),
+              icon: const DialIcon(Dial.info),
             ),
             p.IconButton(
               key: const ValueKey('home-settings'),
               tooltip: l10n.settings,
               onPressed: () => openWorkbench(context, '/settings'),
-              icon: const Icon(Icons.tune_rounded),
+              icon: const DialIcon(Dial.tune),
             ),
             const SizedBox(width: 6),
           ],
@@ -72,6 +76,54 @@ class HomePage extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 10),
+                    ModuleLink(
+                      key: const ValueKey('pocket-card'),
+                      path: '/calculator',
+                      child: AppCard(
+                        color: scheme.primaryContainer,
+                        border: false,
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            DialIcon(
+                              Dial.calculate,
+                              size: 30,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.pocket,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          color: scheme.onPrimaryContainer,
+                                        ),
+                                  ),
+                                  Text(
+                                    l10n.pocketHint,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: scheme.onPrimaryContainer,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            DialIcon(
+                              Dial.arrowForward,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     FlightAnchor(
                       identity: 'quick-calc',
                       builder: (_) => const _QuickCalcCard(),
@@ -103,8 +155,8 @@ class HomePage extends ConsumerWidget {
                                   color: scheme.secondaryContainer,
                                   child: Row(
                                     children: [
-                                      Icon(
-                                        Icons.history_rounded,
+                                      DialIcon(
+                                        Dial.history,
                                         color: scheme.onSecondaryContainer,
                                       ),
                                       const SizedBox(width: 12),
@@ -114,11 +166,8 @@ class HomePage extends ConsumerWidget {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              nextEraText(
-                                                context,
-                                                'History',
-                                                '历史记录',
-                                              ),
+                                              AppLocalizations.of(context)
+                                                  .uiHistory,
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .titleMedium
@@ -129,11 +178,8 @@ class HomePage extends ConsumerWidget {
                                             ),
                                             Text(
                                               history.isEmpty
-                                                  ? nextEraText(
-                                                      context,
-                                                      'Recent calculations',
-                                                      '最近计算',
-                                                    )
+                                                  ? AppLocalizations.of(context)
+                                                        .uiRecentCalculations
                                                   : '${history.length} · ${history.first.result}',
                                               style: Theme.of(context)
                                                   .textTheme
@@ -148,8 +194,8 @@ class HomePage extends ConsumerWidget {
                                           ],
                                         ),
                                       ),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
+                                      DialIcon(
+                                        Dial.arrowForward,
                                         size: 18,
                                         color: scheme.onSecondaryContainer,
                                       ),
@@ -164,12 +210,12 @@ class HomePage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 24),
                     SectionHeader(
-                      title: nextEraText(context, 'Workbenches', '功能工作台'),
-                      icon: Icons.widgets_rounded,
+                      title: AppLocalizations.of(context).uiWorkbenches,
+                      icon: Dial.widgets,
                       trailing: p.TextButton.icon(
                         onPressed: () => openWorkbench(context, '/sections'),
-                        icon: const Icon(Icons.search_rounded),
-                        label: Text(nextEraText(context, 'Find', '查找')),
+                        icon: const DialIcon(Dial.search),
+                        label: Text(AppLocalizations.of(context).uiFind),
                       ),
                     ),
                     _FeatureGrid(tokens: tokens),
@@ -182,11 +228,7 @@ class HomePage extends ConsumerWidget {
                     ],
                     const SizedBox(height: 20),
                     Text(
-                      nextEraText(
-                        context,
-                        'Ctrl+I / ⌘I · Quick input in Plotting',
-                        'Ctrl+I / ⌘I · 在绘图工作台呼出快捷输入',
-                      ),
+                      AppLocalizations.of(context).uiCtrlIIQuickInputInPlotting,
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
@@ -223,7 +265,7 @@ class _PlotLink extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             child: Row(
               children: [
-                Icon(Icons.show_chart_rounded, color: c.onPrimary),
+                DialIcon(Dial.showChart, color: c.onPrimary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -237,18 +279,14 @@ class _PlotLink extends StatelessWidget {
                             ?.copyWith(color: c.onPrimary),
                       ),
                       Text(
-                        nextEraText(
-                          context,
-                          '2D · 3D · Polar',
-                          '平面 · 三维 · 极坐标',
-                        ),
+                        AppLocalizations.of(context).ui2d3dPolar,
                         style: Theme.of(context).textTheme.bodySmall
                             ?.copyWith(color: c.onPrimary),
                       ),
                     ],
                   ),
                 ),
-                Icon(Icons.arrow_outward_rounded, size: 20, color: c.onPrimary),
+                DialIcon(Dial.arrowOutward, size: 20, color: c.onPrimary),
               ],
             ),
           ),
@@ -313,17 +351,14 @@ class _ContinueCard extends ConsumerWidget {
         child: p.ListRow(
           padding: EdgeInsets.zero,
           minHeight: 48,
-          leading: Icon(
-            Icons.play_circle_outline_rounded,
-            color: colors.primary,
-          ),
-          title: Text(nextEraText(context, 'Open last expression', '打开上次的表达式')),
+          leading: DialIcon(Dial.playCircle, color: colors.primary),
+          title: Text(AppLocalizations.of(context).uiOpenLastExpression),
           subtitle: Text(
-            '${entry.expression} = ${entry.result}',
+            '${AppLocalizations.of(context).historyTitle(entry.expression)} = ${AppLocalizations.of(context).mathOutput(entry.result)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
+          trailing: const DialIcon(Dial.chevronRight),
         ),
       ),
     );
@@ -341,71 +376,71 @@ class _FeatureGrid extends StatelessWidget {
     final features = <_FeatureCardData>[
       _FeatureCardData(
         l10n.plotting,
-        nextEraText(context, 'Functions, polar, implicit, 3D', '函数、极坐标、3D'),
-        Icons.show_chart_rounded,
+        AppLocalizations.of(context).uiFunctionsPolarImplicit3d,
+        Dial.showChart,
         '/plotting',
         Theme.of(context).colorScheme.primary,
       ),
       _FeatureCardData(
         l10n.calculus,
-        nextEraText(context, 'Derivatives and definite integrals', '导数与定积分'),
-        Icons.functions_rounded,
+        AppLocalizations.of(context).uiDerivativesAndDefiniteIntegrals,
+        Dial.functions,
         '/calculus',
         Theme.of(context).colorScheme.tertiary,
       ),
       _FeatureCardData(
         l10n.equations,
-        nextEraText(context, 'Polynomial and linear systems', '多项式与线性方程组'),
-        Icons.account_tree_rounded,
+        AppLocalizations.of(context).uiPolynomialAndLinearSystems,
+        Dial.accountTree,
         '/equations',
         Theme.of(context).colorScheme.secondary,
       ),
       _FeatureCardData(
         l10n.ode,
-        nextEraText(context, 'Euler, Heun, RK4, RKF45', '欧拉、Heun、RK4'),
-        Icons.device_hub_rounded,
+        AppLocalizations.of(context).uiEulerHeunRk4Rkf45,
+        Dial.deviceHub,
         '/ode',
         Theme.of(context).colorScheme.error,
       ),
       _FeatureCardData(
         l10n.signals,
-        nextEraText(context, 'FFT, convolution, spectra', 'FFT、卷积、频谱'),
-        Icons.graphic_eq_rounded,
+        AppLocalizations.of(context).uiFftConvolutionSpectra,
+        Dial.graphicEq,
         '/signals',
         Theme.of(context).colorScheme.primary,
       ),
       _FeatureCardData(
         l10n.dataAnalysis,
-        nextEraText(context, 'Regression and interpolation', '回归与插值'),
-        Icons.insights_rounded,
+        AppLocalizations.of(context).uiRegressionAndInterpolation,
+        Dial.insights,
         '/data-analysis',
         Theme.of(context).colorScheme.tertiary,
       ),
       _FeatureCardData(
         l10n.statistics,
-        nextEraText(context, 'Descriptive stats and histograms', '描述统计与直方图'),
-        Icons.bar_chart_rounded,
+        AppLocalizations.of(context).uiDescriptiveStatsAndHistograms,
+        Dial.barChart,
         '/statistics',
         Theme.of(context).colorScheme.secondary,
       ),
       _FeatureCardData(
         l10n.linearAlgebra,
-        nextEraText(context, 'Determinants, inverse, eigenvalues', '行列式、逆、特征值'),
-        Icons.grid_4x4_rounded,
+        AppLocalizations.of(context).uiDeterminantsInverseEigenvalues,
+        Dial.grid4x4,
         '/linear-algebra',
         Theme.of(context).colorScheme.primary,
       ),
       _FeatureCardData(
         l10n.tools,
-        nextEraText(context, 'Units, bases, finance', '单位、进制、财务'),
-        Icons.build_rounded,
+        AppLocalizations.of(context).uiUnitsBasesFinance,
+        Dial.build,
         '/tools',
         Theme.of(context).colorScheme.tertiary,
       ),
       _FeatureCardData(
-        nextEraText(context, 'Advanced tools', '高级工具'),
-        nextEraText(context, 'Complex numbers and distributions', '复数与概率分布'),
-        Icons.science_rounded,
+        AppLocalizations.of(context).uiAdvancedTools,
+        AppLocalizations.of(context).uiComplexNumbersAndDistributions,
+        Dial.science,
         '/advanced-tools',
         Theme.of(context).colorScheme.secondary,
       ),
@@ -445,7 +480,7 @@ class _FeatureGrid extends StatelessWidget {
                             shape: p.AppShape.all(13),
                             child: Padding(
                               padding: const EdgeInsets.all(8),
-                              child: Icon(
+                              child: DialIcon(
                                 item.icon,
                                 color: item.color,
                                 size: 22,
@@ -453,8 +488,8 @@ class _FeatureGrid extends StatelessWidget {
                             ),
                           ),
                           const Spacer(),
-                          Icon(
-                            Icons.north_east_rounded,
+                          DialIcon(
+                            Dial.northEast,
                             size: 16,
                             color: Theme.of(context)
                                 .colorScheme
@@ -515,7 +550,7 @@ class _FeatureCardData {
 
   final String label;
   final String description;
-  final IconData icon;
+  final DialSymbol icon;
   final String path;
   final Color color;
 }
@@ -555,8 +590,8 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
     return FeatureCard(
-      title: nextEraText(context, 'Quick calculation', '智能速算'),
-      icon: Icons.bolt_rounded,
+      title: AppLocalizations.of(context).uiQuickCalculation,
+      icon: Dial.bolt,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -571,12 +606,12 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
             smartQuotesType: SmartQuotesType.disabled,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 16),
             decoration: InputDecoration(
-              hintText: nextEraText(context, 'Try 0.1 + 0.2', '试试 0.1 + 0.2'),
+              hintText: AppLocalizations.of(context).uiTry0102,
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   p.IconButton(
-                    tooltip: nextEraText(context, 'Quick input', '快捷输入面板'),
+                    tooltip: AppLocalizations.of(context).uiQuickInput1,
                     onPressed: () => QuickInputPanel.show(
                       context: context,
                       target: _controller,
@@ -584,12 +619,12 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
                       onSubmit: _sendToPlot,
                       layout: ref.read(appSettingsProvider).quickPanelLayout,
                     ),
-                    icon: const Icon(Icons.dialpad_rounded),
+                    icon: const DialIcon(Dial.dialpad),
                   ),
                   p.IconButton(
-                    tooltip: nextEraText(context, 'Plot expression', '发送到绘图'),
+                    tooltip: AppLocalizations.of(context).uiPlotExpression,
                     onPressed: _sendToPlot,
-                    icon: const Icon(Icons.show_chart_rounded),
+                    icon: const DialIcon(Dial.showChart),
                   ),
                 ],
               ),
@@ -598,6 +633,8 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _controller,
             builder: (context, value, _) {
+              final repair = inlineRepair(context, _controller);
+              if (repair != null) return repair;
               final text = value.text.trim();
               if (text.isEmpty) return const SizedBox.shrink();
 
@@ -612,9 +649,8 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
                     : ExpressionIntelligence.recognizeExactForm(numVal);
                 resultLine = sym == null
                     ? '= $exactDecimal'
-                    : isZh
-                    ? '= $exactDecimal  (分数: $sym)'
-                    : '= $exactDecimal  (fraction: $sym)';
+                    : AppLocalizations.of(context)
+                          .resultFraction(exactDecimal, sym);
               } else if (analysis.isValid && analysis.previewValue != null) {
                 final formatted = formatNumber(
                   analysis.previewValue!,
@@ -633,8 +669,8 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
                     if (resultLine != null)
                       ResultCard(
                         label: exactDecimal != null
-                            ? nextEraText(context, 'Exact decimal', '高精度精确值')
-                            : nextEraText(context, 'Result', '计算结果'),
+                            ? AppLocalizations.of(context).uiExactDecimal
+                            : AppLocalizations.of(context).uiResult1,
                         value: resultLine,
                         onCopy: () => copyToClipboard(
                           context,
@@ -658,8 +694,8 @@ class _QuickCalcCardState extends ConsumerState<_QuickCalcCard> {
                         children: <Widget>[
                           for (final fix in analysis.suggestions.take(3))
                             WorkbenchChip(
-                              avatar: Icon(
-                                Icons.auto_fix_high_rounded,
+                              avatar: DialIcon(
+                                Dial.autoFixHigh,
                                 size: 15,
                                 color: scheme.onTertiaryContainer,
                               ),

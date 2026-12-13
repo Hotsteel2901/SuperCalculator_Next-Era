@@ -1,5 +1,11 @@
 # SuperCalculator - Next Era
 
+## 8.0.0 · Standard and scientific calculator
+
+Open **Calculator** on the dashboard or choose it as the start page. Standard keys run a chain step by step; scientific expressions respect precedence. Switching modes preserves input. The smart keypad (`Ctrl+I`) includes numbers, fraction and function slots, local diagnostics, and explicit repairs (`Alt+1`, undo with `Ctrl+Z`). Memory, editable history, exact fractions, programmer, statistics and date tools are available without a network connection. The update also fixes phone settings alignment and missing plot controls.
+
+[Behavior, validation matrix and reproducible commands (Chinese)](docs/reports/supercalculator-v8.md). Check the version in About before evaluating a hosted copy.
+
 SuperCalculator is being migrated to one null-safe Flutter application with a
 replaceable calculation backend. The product name, window title, about text and
 package metadata are **SuperCalculator - Next Era**.
