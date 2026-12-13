@@ -176,11 +176,11 @@ jobs:
         working-directory: flutter
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
+      - name: Set up pinned Flutter on Windows
+        shell: pwsh
+        working-directory: ${{ github.workspace }}
+        run: ./tool/setup_flutter_windows.ps1 -Version $env:FLUTTER_VERSION
+      - run: flutter --version
       - run: flutter create --no-pub --platforms=windows --org "$env:PROJECT_ORG" --project-name "$env:PROJECT_NAME" .
       - name: Apply SuperCalculator Windows icon
         shell: pwsh
