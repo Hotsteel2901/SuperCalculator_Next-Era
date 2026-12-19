@@ -108,6 +108,24 @@ class _Render {
 }
 
 void main() {
+  test(
+    'subpixel samples still produce a visible curve in a compact chart',
+    () async {
+      const size = Size(280, 240);
+      final dense = List<PlotPoint>.generate(2001, (i) {
+        final x = -10 + i / 100;
+        return PlotPoint(x, math.sin(x));
+      });
+      final blank = await _render(mode: 'mixed', size: size, points: const []);
+      final chart = await _render(mode: 'mixed', size: size, points: dense);
+      var differences = 0;
+      for (var i = 0; i < chart.pixels.length; i += 4) {
+        if ((chart.pixels[i] - blank.pixels[i]).abs() > 18) differences++;
+      }
+      expect(differences, greaterThan(120));
+    },
+  );
+
   test('function mode paints a complete curve', () async {
     final points = await AdaptiveCurveSampler.sample(
       evaluate: (List<double> xs) async =>

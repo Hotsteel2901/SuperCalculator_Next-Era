@@ -59,7 +59,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final showAppearance =
         search.isEmpty ||
         'appearance theme monet palette colour color contrast shape text tools '
-                '外观 主题 配色 颜色 对比 形状 文字 工具'
+                'glass dock 外观 主题 配色 颜色 对比 形状 文字 工具 液态玻璃 底栏'
             .contains(search);
     final showMotion =
         search.isEmpty ||
@@ -415,6 +415,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       value: settings.boldText,
                       onChanged: (value) =>
                           _update((s) => s.copyWith(boldText: value)),
+                    ),
+                    SettingsSwitchTile(
+                      icon: Dial.layers,
+                      title: nextEraText(
+                        context,
+                        'Liquid glass dock',
+                        '液态玻璃底栏',
+                      ),
+                      subtitle: nextEraText(
+                        context,
+                        'Floating bottom dock only; disabled in high contrast or reduced motion.',
+                        '只作用于悬浮底栏；高对比度或减弱动效时使用实色。',
+                      ),
+                      value: settings.liquidGlassDock,
+                      onChanged: (value) =>
+                          _update((s) => s.copyWith(liquidGlassDock: value)),
                     ),
                     SettingsSwitchTile(
                       icon: Dial.contrast,

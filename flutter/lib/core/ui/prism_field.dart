@@ -122,7 +122,19 @@ class _WorkbenchFieldState extends State<WorkbenchField> {
             ),
           ),
         Semantics(label: label, child: field),
-        if (decoration.helperText case final help?)
+        if (decoration.errorText case final error?)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(3, 5, 3, 3),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: colors.error),
+              ),
+            ),
+          )
+        else if (decoration.helperText case final help?)
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(3, 5, 3, 3),
             child: Text(

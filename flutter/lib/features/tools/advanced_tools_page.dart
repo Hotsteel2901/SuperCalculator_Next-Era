@@ -69,6 +69,19 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
   String _integerOperation = 'factor';
   int _bitwiseWidth = 32;
   String _distribution = 'normal';
+  String _distributionQuantity = 'cdf';
+  String _distributionObservation = '1.96';
+  String _distributionProbability = '0.95';
+  final _distributionDrafts = <String, String>{};
+  static const _distributionFields = <String, (String, String)>{
+    'normal': ('μ, σ', '0, 1'),
+    't': ('ν', '5'),
+    'chi2': ('k', '3'),
+    'f': ('d₁, d₂', '5, 10'),
+    'binomial': ('n, p', '20, 0.5'),
+    'poisson': ('λ', '5'),
+  };
+
   String _probabilityOperation = 'combination';
   String _calendarOperation = 'weekday';
   String _financeOperation = 'loan';
@@ -341,18 +354,79 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
                           ),
                         )
                         .toList(growable: false),
-                onChanged: (value) =>
-                    setState(() => _distribution = value ?? 'normal'),
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _distributionDrafts[_distribution] =
+                              _distributionParameter.text;
+                          _distribution = value;
+                          _distributionParameter.text =
+                              _distributionDrafts[value] ??
+                              _distributionFields[value]!.$2;
+                          _distributionResult = null;
+                        });
+                      },
               ),
-              _numberField(
-                _distributionX,
-                AppLocalizations.of(context).inputXProbability,
+              WorkbenchChoice<String>(
+                initialValue: _distributionQuantity,
+                decoration: InputDecoration(
+                  labelText: nextEraText(context, 'Quantity', '计算量'),
+                ),
+                items: [
+                  WorkbenchOption(
+                    value: 'pdf',
+                    child: Text(
+                      nextEraText(context, 'Density / mass', '概率密度 / 质量'),
+                    ),
+                  ),
+                  WorkbenchOption(
+                    value: 'cdf',
+                    child: Text(
+                      nextEraText(context, 'Cumulative probability', '累计概率'),
+                    ),
+                  ),
+                  WorkbenchOption(
+                    value: 'ppf',
+                    child: Text(nextEraText(context, 'Quantile', '分位数')),
+                  ),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        if (value == null) return;
+                        setState(() {
+                          if (_distributionQuantity == 'ppf') {
+                            _distributionProbability = _distributionX.text;
+                          } else {
+                            _distributionObservation = _distributionX.text;
+                          }
+                          _distributionQuantity = value;
+                          _distributionX.text = value == 'ppf'
+                              ? _distributionProbability
+                              : _distributionObservation;
+                          _distributionResult = null;
+                        });
+                      },
+              ),
+            ],
+          ),
+          FormRow(
+            children: [
+              WorkbenchField(
+                controller: _distributionX,
+                decoration: InputDecoration(
+                  labelText: _distributionQuantity == 'ppf'
+                      ? nextEraText(context, 'Probability p (0–1)', '概率 p（0–1）')
+                      : nextEraText(context, 'Observation x', '观察值 x'),
+                ),
               ),
               WorkbenchField(
                 controller: _distributionParameter,
                 decoration: InputDecoration(
-                  labelText: AppLocalizations.of(context).uiParameters,
-                  helperText: AppLocalizations.of(context).uiNormalTBinomialNP,
+                  labelText: _distributionFields[_distribution]!.$1,
+                  helperText: _distributionFields[_distribution]!.$2,
                 ),
               ),
             ],
@@ -366,9 +440,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
           if (result != null) ...<Widget>[
             const SizedBox(height: 12),
             SelectableText(
-              AppLocalizations.of(context).mathOutput(
-                'pdf = ${_format(result.pdf)}\ncdf = ${_format(result.cdf)}\nppf(input) = ${_format(result.ppf)}',
-              ),
+              _distributionSummary() ?? '',
               style: const TextStyle(fontFamily: 'monospace'),
             ),
           ],
@@ -817,21 +889,70 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
   String? _distributionSummary() {
     final result = _distributionResult;
     if (result == null) return null;
-    return 'pdf = ${_format(result.pdf)}; cdf = ${_format(result.cdf)}; ppf = ${_format(result.ppf)}';
+    final value = switch (_distributionQuantity) {
+      'cdf' => result.cdf,
+      'ppf' => result.ppf,
+      _ => result.pdf,
+    };
+    final label =
+        _distributionQuantity == 'pdf' &&
+            const {'poisson', 'binomial'}.contains(_distribution)
+        ? 'PMF'
+        : _distributionQuantity.toUpperCase();
+    return '$label(${result.x}) = ${_format(value)}';
   }
 
   Future<void> _calculateDistribution() async {
     final x = double.tryParse(_distributionX.text.trim());
-    if (x == null || !x.isFinite) {
-      return _showError('Enter x or a probability.');
+    if (x == null ||
+        !x.isFinite ||
+        (_distributionQuantity == 'ppf' && (x < 0 || x > 1))) {
+      return _showError(
+        nextEraText(
+          context,
+          'Enter a finite x or a quantile probability between 0 and 1.',
+          '请输入有限观测值；分位数模式请输入 0 到 1 的概率。',
+        ),
+      );
     }
     final values = _distributionParameter.text
         .split(RegExp(r'[,;\s]+'))
         .where((value) => value.isNotEmpty)
         .map(double.tryParse)
         .toList();
-    if (values.any((value) => value == null || !value.isFinite)) {
-      return _showError('Parameters must be numeric.');
+    final expected = const {'normal', 'f', 'binomial'}.contains(_distribution)
+        ? 2
+        : 1;
+    if (values.length != expected ||
+        values.any((value) => value == null || !value.isFinite)) {
+      return _showError(
+        nextEraText(
+          context,
+          'Enter exactly $expected finite parameters.',
+          '请输入恰好 $expected 个有限分布参数。',
+        ),
+      );
+    }
+    final first = values[0]!;
+    final second = expected == 2 ? values[1]! : 0.0;
+    final valid = switch (_distribution) {
+      'normal' => second > 0,
+      'f' => first > 0 && second > 0,
+      'binomial' =>
+        first >= 0 &&
+            first == first.truncateToDouble() &&
+            second >= 0 &&
+            second <= 1,
+      _ => first > 0,
+    };
+    if (!valid) {
+      return _showError(
+        nextEraText(
+          context,
+          'Parameters are outside the distribution domain.',
+          '参数超出该分布的取值范围。',
+        ),
+      );
     }
     final parameters = switch (_distribution) {
       'normal' => <String, double>{
@@ -856,7 +977,7 @@ class _AdvancedToolsPageState extends ConsumerState<AdvancedToolsPage> {
             .read(calcBackendProvider)
             .distribution(_distribution, x, parameters);
       },
-      historyExpression: '$_distribution distribution at x=$x',
+      historyExpression: '$_distribution $_distributionQuantity($x)',
       historyResult: _distributionSummary,
     );
   }

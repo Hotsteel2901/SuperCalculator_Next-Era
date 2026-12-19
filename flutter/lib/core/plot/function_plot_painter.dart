@@ -156,7 +156,7 @@ class FunctionPlotPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
       final drawable = _withProgress(path, progress);
-      canvas.drawPath(drawable, glow);
+      if (mode != 'mixed') canvas.drawPath(drawable, glow);
       canvas.drawPath(drawable, stroke);
     }
 
@@ -229,11 +229,9 @@ class FunctionPlotPainter extends CustomPainter {
       }
       final previous = previousScreen!;
       final delta = screen - previous;
-      if (delta.distanceSquared < 0.16) {
-        previousScreen = screen;
-        previousData = point;
-        continue;
-      }
+      // Compare against the last emitted vertex, not the last input sample.
+      // Dense curves in narrow windows otherwise drop every consecutive point.
+      if (delta.distanceSquared < 0.16) continue;
       final jump = delta.dy.abs();
       final lastData = previousData;
       final asymptote =
@@ -437,6 +435,7 @@ class FunctionPlotPainter extends CustomPainter {
       ..strokeWidth = 1.4;
     final labelStyle = TextStyle(
       color: scheme.onSurfaceVariant.withValues(alpha: .86),
+      fontFamily: 'SCWorkbench',
       fontSize: 10,
       height: 1,
     );

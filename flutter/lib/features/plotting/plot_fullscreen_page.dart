@@ -55,6 +55,7 @@ class _PlotFullscreenPageState extends ConsumerState<PlotFullscreenPage> {
     final settings = ref.watch(appSettingsProvider);
     final scheme = Theme.of(context).colorScheme;
     final tokens = SuperCalcDesignTokens.of(context);
+    final compactHeight = MediaQuery.sizeOf(context).height < 420;
     return Scaffold(
       backgroundColor: scheme.surface,
       appBar: AppBar(
@@ -108,6 +109,7 @@ class _PlotFullscreenPageState extends ConsumerState<PlotFullscreenPage> {
             children: <Widget>[
               Expanded(
                 child: PlotSurface(
+                  scrollZoom: true,
                   viewKey: _viewKey,
                   borderRadius: BorderRadius.circular(tokens.cornerLarge),
                   initialViewport: widget.initialViewport,
@@ -117,7 +119,7 @@ class _PlotFullscreenPageState extends ConsumerState<PlotFullscreenPage> {
                   initialPitch: widget.initialPitch,
                 ),
               ),
-              if (_showDetails) ...<Widget>[
+              if (_showDetails && !compactHeight) ...<Widget>[
                 SizedBox(height: tokens.controlGap),
                 Wrap(
                   spacing: 8,

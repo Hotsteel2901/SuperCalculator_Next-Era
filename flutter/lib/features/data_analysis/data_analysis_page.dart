@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../l10n/math_strings.dart';
 import '../../core/ui/dial.dart';
 
@@ -28,6 +30,8 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
   String _interpolationMethod = 'linear';
   List<PlotPoint> _points = const <PlotPoint>[];
   List<PlotPoint> _fit = const <PlotPoint>[];
+  List<PlotPoint> _residuals = const <PlotPoint>[];
+  int _revision = 0;
   String? _result;
   String? _csvExport;
   String? _error;
@@ -58,6 +62,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
               children: <Widget>[
                 WorkbenchField(
                   controller: _data,
+                  onChanged: (_) => setState(_invalidate),
                   minLines: 5,
                   maxLines: 12,
                   decoration: InputDecoration(
@@ -93,16 +98,21 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                                 ),
                               )
                               .toList(growable: false),
-                      onChanged: (value) =>
-                          setState(() => _model = value ?? 'linear'),
+                      onChanged: (value) => setState(() {
+                        _model = value ?? 'linear';
+                        _invalidate();
+                      }),
                     ),
-                    WorkbenchField(
-                      controller: _degree,
-                      decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context).uiDegree,
+                    if (_model == 'polynomial')
+                      WorkbenchField(
+                        controller: _degree,
+                        onChanged: (_) => setState(_invalidate),
+                        decoration: InputDecoration(
+                          labelText: AppLocalizations.of(context).uiDegree,
+                          helperText: '1–12',
+                        ),
+                        keyboardType: TextInputType.number,
                       ),
-                      keyboardType: TextInputType.number,
-                    ),
                     p.FilledButton.icon(
                       onPressed: _busy ? null : _fitLine,
                       icon: const DialIcon(Dial.autoGraph),
@@ -110,6 +120,25 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                     ),
                   ],
                 ),
+                if (_model == 'exponential' ||
+                    _model == 'power' ||
+                    _model == 'logarithmic')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(switch (_model) {
+                      'exponential' => nextEraText(
+                        context,
+                        'Domain: y > 0',
+                        '数据要求：y > 0',
+                      ),
+                      'power' => nextEraText(
+                        context,
+                        'Domain: x > 0 and y > 0',
+                        '数据要求：x > 0、y > 0',
+                      ),
+                      _ => nextEraText(context, 'Domain: x > 0', '数据要求：x > 0'),
+                    }),
+                  ),
                 const SizedBox(height: 12),
                 FormRow(
                   children: <Widget>[
@@ -137,12 +166,14 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                                 ),
                               )
                               .toList(growable: false),
-                      onChanged: (value) => setState(
-                        () => _interpolationMethod = value ?? 'linear',
-                      ),
+                      onChanged: (value) => setState(() {
+                        _interpolationMethod = value ?? 'linear';
+                        _invalidate();
+                      }),
                     ),
                     WorkbenchField(
                       controller: _interpolationX,
+                      onChanged: (_) => setState(_invalidate),
                       decoration: InputDecoration(
                         labelText: AppLocalizations.of(context)
                             .uiXToInterpolate,
@@ -202,6 +233,31 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
                     .uiObservedAndFittedDataPreview,
                 painter: LineSeriesPainter(
                   series: <List<PlotPoint>>[_points, _fit],
+                  scatterSeries: const {0},
+                  scheme: Theme.of(context).colorScheme,
+                ),
+              ),
+            ),
+          ],
+          if (_residuals.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            FeatureCard(
+              title: nextEraText(
+                context,
+                'Residuals (observed − fitted)',
+                '残差（观测值 − 拟合值）',
+              ),
+              icon: Dial.scatterPlot,
+              child: ExpandableChart(
+                title: nextEraText(context, 'Residual plot', '残差图'),
+                semanticsLabel: nextEraText(
+                  context,
+                  'Residual scatter plot',
+                  '残差散点图',
+                ),
+                painter: LineSeriesPainter(
+                  series: [_residuals],
+                  scatterSeries: const {0},
                   scheme: Theme.of(context).colorScheme,
                 ),
               ),
@@ -212,117 +268,184 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
     );
   }
 
-  Future<void> _fitLine() async {
+  void _invalidate() {
+    _revision++;
+    _busy = false;
+    _error = null;
+    _result = null;
+    _csvExport = null;
+    _points = const [];
+    _fit = const [];
+    _residuals = const [];
+  }
+
+  ({List<double> x, List<double> y}) _parsePairs(String text) {
     final xs = <double>[];
     final ys = <double>[];
-    for (final line in _data.text.split(RegExp(r'[\r\n]+'))) {
-      final cells = line.trim().split(RegExp(r'[,;\t ]+'));
-      if (cells.length < 2) {
+    final lines = text.split(RegExp(r'\r?\n'));
+    for (final entry in lines.asMap().entries) {
+      final line = entry.value.trim();
+      if (line.isEmpty) continue;
+      final cells = line.contains(RegExp(r'[,，;；\t]'))
+          ? line.split(RegExp(r'[,，;；\t]')).map((cell) => cell.trim()).toList()
+          : line.split(RegExp(r'\s+'));
+      if (xs.isEmpty &&
+          cells.length == 2 &&
+          cells[0].toLowerCase() == 'x' &&
+          cells[1].toLowerCase() == 'y') {
         continue;
       }
-      final x = double.tryParse(cells[0]);
-      final y = double.tryParse(cells[1]);
-      if (x != null && y != null && x.isFinite && y.isFinite) {
-        xs.add(x);
-        ys.add(y);
+      final x = cells.length == 2 ? double.tryParse(cells[0]) : null;
+      final y = cells.length == 2 ? double.tryParse(cells[1]) : null;
+      if (x == null || y == null || !x.isFinite || !y.isFinite) {
+        throw FormatException(
+          nextEraText(
+            context,
+            'Line ${entry.key + 1}: expected two finite numbers (x, y).',
+            '第 ${entry.key + 1} 行：需要两个有限数值（x, y）。',
+          ),
+        );
       }
+      xs.add(x);
+      ys.add(y);
     }
-    if (xs.length < 2) {
-      setState(() {
-        _error = AppLocalizations.of(context)
-            .uiAtLeastTwoValidPointsAreRequired;
-      });
-      return;
-    }
+    return (x: xs, y: ys);
+  }
+
+  Future<void> _fitLine() async {
+    final revision = _revision + 1;
+    final model = _model;
+    final source = _data.text;
     setState(() {
+      _invalidate();
       _busy = true;
-      _error = null;
-      _result = null;
-      _csvExport = null;
-      _points = const <PlotPoint>[];
-      _fit = const <PlotPoint>[];
     });
     try {
+      final pairs = _parsePairs(source);
+      final xs = pairs.x;
+      final ys = pairs.y;
+      final distinct = xs.toSet().length;
+      final degree = int.tryParse(_degree.text);
+      if (xs.length < 2 || distinct < 2) {
+        throw FormatException(
+          nextEraText(
+            context,
+            'Enter at least two distinct x values.',
+            '至少输入两个不同的 x 数值。',
+          ),
+        );
+      }
+      if (model == 'polynomial' &&
+          (degree == null || degree < 1 || degree > 12 || degree >= distinct)) {
+        throw FormatException(
+          nextEraText(
+            context,
+            'Degree must be 1–12 and less than the number of distinct x values.',
+            '次数必须为 1–12，且小于不同 x 值的数量。',
+          ),
+        );
+      }
+      for (var i = 0; i < xs.length; i++) {
+        if (((model == 'power' || model == 'logarithmic') && xs[i] <= 0) ||
+            ((model == 'power' || model == 'exponential') && ys[i] <= 0)) {
+          throw FormatException(
+            nextEraText(
+              context,
+              'Point ${i + 1} is outside the selected model domain.',
+              '第 ${i + 1} 个数据点不符合所选模型的定义域。',
+            ),
+          );
+        }
+      }
       final backend = ref.read(calcBackendProvider);
-      final points = xs
-          .asMap()
-          .entries
-          .map((entry) => PlotPoint(entry.value, ys[entry.key]))
-          .toList(growable: false);
-      List<double> fitXs;
-      List<double> fitYs;
-      double rSquared;
-      String equation;
-      if (_model == 'linear') {
-        final regression = await backend.linearRegression(xs, ys);
-        fitXs = regression.xs;
-        fitYs = regression.ys;
-        rSquared = regression.rSquared;
-        equation = regression.equation;
-      } else if (_model == 'polynomial') {
-        final regression = await backend.polynomialRegression(
+      late final double Function(double) predict;
+      late final String equation;
+      if (model == 'linear') {
+        final result = await backend.linearRegression(xs, ys);
+        predict = (x) => result.intercept + result.slope * x;
+        equation = result.equation;
+      } else if (model == 'polynomial') {
+        final result = await backend.polynomialRegression(
           xs,
           ys,
-          degree: (int.tryParse(_degree.text) ?? 2).clamp(1, 12).toInt(),
+          degree: degree!,
         );
-        fitXs = regression.xs;
-        fitYs = regression.ys;
-        rSquared = regression.rSquared;
-        equation = regression.equation;
+        predict = result.evaluate;
+        equation = result.equation;
       } else {
-        final regression = await backend.nonlinearRegression(_model, xs, ys);
-        fitXs = regression.xs;
-        fitYs = regression.ys;
-        rSquared = regression.rSquared;
-        equation = regression.equation;
+        final result = await backend.nonlinearRegression(model, xs, ys);
+        final a = result.parameters['a'] ?? double.nan;
+        final b = result.parameters['b'] ?? double.nan;
+        predict = switch (model) {
+          'exponential' => (x) => a * math.exp(b * x),
+          'power' => (x) => a * math.pow(x, b).toDouble(),
+          _ => (x) => a + b * math.log(x),
+        };
+        equation =
+            '${result.equation} (a=${formatNumber(a)}, b=${formatNumber(b)})';
       }
-      final fittedCsv = StringBuffer('x,observed,fitted\n');
-      for (var index = 0; index < xs.length; index++) {
-        final fitted = _interpolateFitted(xs[index], fitXs, fitYs);
-        fittedCsv
-          ..write(xs[index].toStringAsPrecision(12))
-          ..write(',')
-          ..write(ys[index].toStringAsPrecision(12))
-          ..write(',')
-          ..writeln(fitted?.toStringAsPrecision(12) ?? '');
+      if (!mounted || revision != _revision) return;
+      final table = StringBuffer('x,observed,fitted,residual\n');
+      final points = <PlotPoint>[];
+      final residuals = <PlotPoint>[];
+      var sse = 0.0;
+      var sst = 0.0;
+      var mean = 0.0;
+      for (final y in ys) {
+        mean += y / ys.length;
       }
-      if (!mounted) {
-        return;
+      for (var i = 0; i < xs.length; i++) {
+        final x = xs[i], y = ys[i];
+        final fitted = predict(x);
+        final error = y - fitted;
+        if (!error.isFinite) {
+          throw const FormatException('Model prediction is not finite');
+        }
+        sse += error * error;
+        sst += (y - mean) * (y - mean);
+        points.add(PlotPoint(x, y));
+        residuals.add(PlotPoint(x, error));
+        table.writeln('$x,$y,$fitted,$error');
       }
-      final fittedText = rSquared.isFinite
-          ? '$equation    R² = ${rSquared.toStringAsPrecision(8)}'
-          : null;
+      if (!sse.isFinite || !sst.isFinite || equation.isEmpty) {
+        throw FormatException(
+          AppLocalizations.of(context).uiTheModelCouldNotBeFitted,
+        );
+      }
+      final low = xs.reduce(math.min);
+      final high = xs.reduce(math.max);
+      final curve = List.generate(161, (i) {
+        final fraction = i / 160;
+        final x = low * (1 - fraction) + high * fraction;
+        return PlotPoint(x, predict(x));
+      }, growable: false);
+      final score = sst == 0 ? '—' : formatNumber(1 - sse / sst, precision: 8);
+      final text =
+          '$equation    R² = $score    RMSE = '
+          '${formatNumber(math.sqrt(sse / ys.length), precision: 8)}';
       setState(() {
         _busy = false;
-        _csvExport = fittedCsv.toString().trimRight();
+        _csvExport = table.toString().trimRight();
         _points = points;
-        _fit = fitXs
-            .asMap()
-            .entries
-            .map((entry) => PlotPoint(entry.value, fitYs[entry.key]))
-            .toList(growable: false);
-        _result = fittedText;
-        _error = rSquared.isFinite
-            ? null
-            : AppLocalizations.of(context).uiTheModelCouldNotBeFitted;
+        _fit = curve;
+        _residuals = residuals;
+        _result = text;
       });
-      if (fittedText != null) {
-        recordCalculationHistory(
-          ref,
-          expression: '$_model fit: ${_data.text}',
-          result: fittedText,
-          backend: backend.name,
-        );
-      }
+      recordCalculationHistory(
+        ref,
+        expression: '$model fit: $source',
+        result: text,
+        backend: backend.name,
+      );
     } on FormatException catch (error) {
-      if (mounted) {
+      if (mounted && revision == _revision) {
         setState(() {
           _busy = false;
           _error = error.message;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && revision == _revision) {
         setState(() {
           _busy = false;
           _error = AppLocalizations.of(context).uiTheModelCouldNotBeFitted;
@@ -331,43 +454,21 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
     }
   }
 
-  double? _interpolateFitted(double x, List<double> fitXs, List<double> fitYs) {
-    if (fitXs.isEmpty || fitXs.length != fitYs.length || !x.isFinite) {
-      return null;
-    }
-    if (fitXs.length == 1) return fitYs.first;
-    if (x <= fitXs.first) return fitYs.first;
-    if (x >= fitXs.last) return fitYs.last;
-    for (var index = 1; index < fitXs.length; index++) {
-      if (x <= fitXs[index]) {
-        final leftX = fitXs[index - 1];
-        final rightX = fitXs[index];
-        final width = rightX - leftX;
-        if (width == 0) return fitYs[index];
-        final fraction = (x - leftX) / width;
-        return fitYs[index - 1] + fraction * (fitYs[index] - fitYs[index - 1]);
-      }
-    }
-    return fitYs.last;
-  }
-
   Future<void> _interpolate() async {
-    final xs = <double>[];
-    final ys = <double>[];
-    for (final line in _data.text.split(RegExp(r'[\r\n]+'))) {
-      final cells = line.trim().split(RegExp(r'[,;\t ]+'));
-      if (cells.length < 2) {
-        continue;
-      }
-      final x = double.tryParse(cells[0]);
-      final y = double.tryParse(cells[1]);
-      if (x != null && y != null && x.isFinite && y.isFinite) {
-        xs.add(x);
-        ys.add(y);
-      }
+    late final ({List<double> x, List<double> y}) pairs;
+    try {
+      pairs = _parsePairs(_data.text);
+    } on FormatException catch (error) {
+      setState(() {
+        _invalidate();
+        _error = error.message;
+      });
+      return;
     }
-    final x = double.tryParse(_interpolationX.text);
-    if (xs.length < 2 || x == null) {
+    final xs = pairs.x;
+    final ys = pairs.y;
+    final x = parseMathNumber(_interpolationX.text);
+    if (xs.length < 2 || x == null || xs.toSet().length != xs.length) {
       if (mounted) {
         setState(
           () =>
@@ -377,7 +478,9 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
       }
       return;
     }
+    final revision = _revision + 1;
     setState(() {
+      _invalidate();
       _busy = true;
       _error = null;
       _result = null;
@@ -385,7 +488,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
     try {
       final backend = ref.read(calcBackendProvider);
       final value = await backend.interpolate(_interpolationMethod, xs, ys, x);
-      if (!mounted) {
+      if (!mounted || revision != _revision) {
         return;
       }
       final interpolationText = value == null
@@ -407,7 +510,7 @@ class _DataAnalysisPageState extends ConsumerState<DataAnalysisPage> {
         );
       }
     } on FormatException catch (error) {
-      if (mounted) {
+      if (mounted && revision == _revision) {
         setState(() {
           _busy = false;
           _error = error.message;

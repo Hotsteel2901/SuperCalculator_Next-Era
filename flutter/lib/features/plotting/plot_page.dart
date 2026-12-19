@@ -22,6 +22,7 @@ import '../../core/ui/flight.dart';
 import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'calculator_controller.dart';
+import 'mixed_plot_panel.dart';
 import 'plot_fullscreen_page.dart';
 import 'plot_surface.dart';
 import 'quick_input_panel.dart';
@@ -149,6 +150,7 @@ const _plotPresets = <String, List<_PlotPreset>>{
 
 /// Plot modes, in the order they are offered in the mode strip.
 const _plotModes = <String>[
+  'mixed',
   'function',
   'multi',
   'parametric',
@@ -194,6 +196,88 @@ class _PlotPageState extends ConsumerState<PlotPage> {
   String? _selectedPreset;
   Map<String, List<_PlotPreset>> _availablePresets = _plotPresets;
   Timer? _autoEvaluateTimer;
+  bool _mixedOpen = false;
+  final _mixedSession = MixedPlotSession();
+  final _modeDrafts =
+      <String, (String, String, String, String, String, String)>{};
+
+  static const _modeExamples = <String, (String, String)>{
+    'function': ('sin(x)', ''),
+    'multi': ('sin(x); cos(x)', ''),
+    'parametric': ('cos(t)', 'sin(t)'),
+    'polar': ('2 * cos(3 * theta)', ''),
+    'implicit': ('x^2 + y^2 = 9', ''),
+    'surface': ('sin(x) * cos(y)', ''),
+    'contour': ('x^2 + y^2', ''),
+    'direction': ('y * (1 - y)', ''),
+    'vector': ('-y', 'x'),
+  };
+
+  void _switchMode(
+    String value,
+    CalculatorState state,
+    CalculatorController controller,
+  ) {
+    if (value == 'mixed') {
+      if (_mixedOpen) return;
+      _autoEvaluateTimer?.cancel();
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() {
+        _mixedOpen = true;
+        _dockedQuickInputOpen = false;
+      });
+      return;
+    }
+    if (_mixedOpen) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => _mixedOpen = false);
+    }
+    if (value == state.mode) return;
+    _autoEvaluateTimer?.cancel();
+    FocusManager.instance.primaryFocus?.unfocus();
+    _modeDrafts[state.mode] = (
+      state.mode == 'multi'
+          ? _curveExpressions.join(';')
+          : _expressionController.text,
+      _secondaryController.text,
+      _xController.text,
+      _parameterStartController.text,
+      _parameterEndController.text,
+      state.mode == 'multi' ? _expressionController.text : '',
+    );
+    final example = _modeExamples[value]!;
+    final draft =
+        _modeDrafts[value] ??
+        (example.$1, example.$2, '0', '0', (2 * math.pi).toString(), '');
+    setState(() {
+      _selectedPreset = null;
+      _dockedQuickInputOpen = false;
+      _dockedTarget = null;
+      _dockedOnChanged = null;
+      _dockedOnSubmit = null;
+      _curveExpressions = value == 'multi'
+          ? _splitCurves(draft.$1)
+          : <String>[];
+      _expressionController.text = value == 'multi' ? draft.$6 : draft.$1;
+      _secondaryController.text = draft.$2;
+      _xController.text = draft.$3;
+      _parameterStartController.text = draft.$4;
+      _parameterEndController.text = draft.$5;
+    });
+    controller.setMode(value);
+    controller.setExpression(draft.$1);
+    controller.setSecondaryExpression(draft.$2);
+    controller.setX(draft.$3);
+    if (value == 'parametric' || value == 'polar') {
+      final start = parseMathNumber(draft.$4);
+      final end = parseMathNumber(draft.$5);
+      if (start != null && end != null && start < end) {
+        controller.setParameterRange(start, end);
+      }
+    }
+    unawaited(controller.evaluate());
+  }
+
   bool _dockedQuickInputOpen = false;
   TextEditingController? _dockedTarget;
   ValueChanged<String>? _dockedOnChanged;
@@ -327,6 +411,8 @@ class _PlotPageState extends ConsumerState<PlotPage> {
     setState(() {
       _curveExpressions = <String>[];
       _selectedPreset = null;
+      _modeDrafts.clear();
+      _dockedQuickInputOpen = false;
       _expressionController.text = 'sin(x)';
       _secondaryController.text = 'cos(x)';
       _xController.text = '0';
@@ -428,6 +514,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
   @override
   void dispose() {
     _autoEvaluateTimer?.cancel();
+    _mixedSession.dispose();
     _expressionController.dispose();
     _secondaryController.dispose();
     _xController.dispose();
@@ -482,37 +569,9 @@ class _PlotPageState extends ConsumerState<PlotPage> {
     final plotHeight = (screen.height * .44).clamp(240.0, 560.0).toDouble();
     final totalCount = state.points.length;
 
-    final body = Column(
+    final normalControls = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _ModeStrip(
-          mode: state.mode,
-          onChanged: (String value) {
-            final curves = value == 'multi'
-                ? (_splitCurves(state.expression).isEmpty
-                      ? <String>[state.expression.trim()]
-                      : _splitCurves(state.expression))
-                : _curveExpressions;
-            final expressionForMode = value == 'multi'
-                ? curves.join(';')
-                : state.mode == 'multi' && curves.isNotEmpty
-                ? curves.first
-                : state.expression;
-            setState(() {
-              _selectedPreset = null;
-              if (value == 'multi') {
-                _curveExpressions = curves;
-                _expressionController.clear();
-              } else {
-                _curveExpressions = <String>[];
-                _expressionController.text = expressionForMode;
-              }
-            });
-            controller.setMode(value);
-            controller.setExpression(expressionForMode);
-            unawaited(controller.evaluate());
-          },
-        ),
+      children: [
         SizedBox(height: tokens.cardGap),
         FeatureCard(
           title: AppLocalizations.of(context).expression,
@@ -909,6 +968,20 @@ class _PlotPageState extends ConsumerState<PlotPage> {
       ],
     );
 
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ModeStrip(
+          mode: _mixedOpen ? 'mixed' : state.mode,
+          onChanged: (value) => _switchMode(value, state, controller),
+        ),
+        if (_mixedOpen)
+          MixedPlotPanel(session: _mixedSession)
+        else
+          normalControls,
+      ],
+    );
+
     final shortcuts = <ShortcutActivator, VoidCallback>{
       const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
           _openQuickInput(
@@ -946,8 +1019,11 @@ class _PlotPageState extends ConsumerState<PlotPage> {
     final frame = FeaturePageFrame(
       title: l10n.plotting,
       icon: Dial.insights,
-      subtitle: AppLocalizations.of(context)
-          .uiNinePlotModesWithAdaptiveSamplingSmart,
+      subtitle: nextEraText(
+        context,
+        'Draw and explore equations, or mix geometry in one plot. Ctrl/Cmd + wheel zooms the preview.',
+        '绘制各类方程，或在同一图中叠加解析几何。按住 Ctrl 或 Cmd 滚轮缩放预览。',
+      ),
       child: body,
     );
     final page = InlineBack(
@@ -993,7 +1069,7 @@ class _PlotPageState extends ConsumerState<PlotPage> {
       ),
     );
 
-    if (!settings.keyboardShortcuts) return page;
+    if (!settings.keyboardShortcuts || _mixedOpen) return page;
     // The first route can start without a focused editor. Give shortcuts a
     // focus target without opening a keyboard or stealing focus from an editor.
     return CallbackShortcuts(
@@ -1017,6 +1093,7 @@ class _ModeStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = <String, String>{
+      'mixed': nextEraText(context, 'Mixed plot', '大杂烩'),
       'function': AppLocalizations.of(context).uiYFX,
       'multi': AppLocalizations.of(context).uiMultiCurve,
       'parametric': AppLocalizations.of(context).uiParametric,
@@ -1045,27 +1122,7 @@ class _ModeStrip extends StatelessWidget {
           ),
         ),
     ];
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        // Wide windows show every mode at once; narrow ones scroll instead of
-        // wrapping into a tall stack that pushes the plot off-screen.
-        if (constraints.maxWidth >= 900) {
-          return Wrap(spacing: 8, runSpacing: 8, children: chips);
-        }
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(
-            children: <Widget>[
-              for (final chip in chips) ...<Widget>[
-                chip,
-                const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        );
-      },
-    );
+    return Wrap(spacing: 8, runSpacing: 8, children: chips);
   }
 }
 

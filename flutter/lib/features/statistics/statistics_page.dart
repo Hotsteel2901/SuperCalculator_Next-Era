@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../core/ui/dial.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,8 +10,11 @@ import '../../core/backend/providers.dart';
 import '../../core/compute/calculation_models.dart';
 import '../../core/history/history_repository.dart';
 import '../../core/ui/feature_widgets.dart';
+import '../../core/plot/plot_point.dart';
 import '../../core/ui/prism_field.dart';
 import '../../l10n/generated/app_localizations.dart';
+
+enum _Chart { counts, density, category, pie, cumulative, all }
 
 class StatisticsPage extends ConsumerStatefulWidget {
   const StatisticsPage({super.key});
@@ -24,6 +29,9 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
   List<double> _values = <double>[];
   String? _error;
   bool _busy = false;
+  int _revision = 0;
+  _Chart _chart = _Chart.counts;
+  int _requestedBins = 0;
 
   @override
   void dispose() {
@@ -50,6 +58,13 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
               children: <Widget>[
                 WorkbenchField(
                   controller: _data,
+                  onChanged: (_) => setState(() {
+                    _revision++;
+                    _busy = false;
+                    _statistics = null;
+                    _values = const [];
+                    _error = null;
+                  }),
                   minLines: 3,
                   maxLines: 8,
                   decoration: InputDecoration(
@@ -79,59 +94,253 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
           if (statistics != null) ...<Widget>[
             FeatureCard(child: _table(context, statistics)),
             const SizedBox(height: 16),
-            FeatureCard(
-              title: AppLocalizations.of(context).uiHistogram,
-              icon: Dial.stackedBarChart,
-              child: _histogram(context),
-            ),
+            _charts(context),
           ],
         ],
       ),
     );
   }
 
-  Widget _histogram(BuildContext context) {
-    if (_values.isEmpty) return const SizedBox.shrink();
-    final minimum = _values.reduce((a, b) => a < b ? a : b);
-    final maximum = _values.reduce((a, b) => a > b ? a : b);
-    final binCount = _values.length < 8 ? _values.length : 8;
-    final width = maximum == minimum ? 1.0 : (maximum - minimum) / binCount;
-    final counts = List<int>.filled(binCount, 0);
+  String _chartLabel(BuildContext context, _Chart chart) => switch (chart) {
+    _Chart.counts => nextEraText(context, 'Count histogram', '频数直方图'),
+    _Chart.density => nextEraText(context, 'Density histogram', '频率密度直方图'),
+    _Chart.category => nextEraText(context, 'Frequency bar chart', '频数条形图'),
+    _Chart.pie => nextEraText(context, 'Pie chart', '扇形图'),
+    _Chart.cumulative => nextEraText(context, 'Cumulative frequency', '累计频率图'),
+    _Chart.all => nextEraText(context, 'Show all charts', '全部显示'),
+  };
+
+  Widget _charts(BuildContext context) {
+    final groups = _makeBins(_values, _requestedBins);
+    final categories = <double, int>{};
     for (final value in _values) {
-      final rawIndex = width == 0 ? 0 : ((value - minimum) / width).floor();
-      final index = rawIndex.clamp(0, binCount - 1).toInt();
-      counts[index]++;
+      categories.update(value, (count) => count + 1, ifAbsent: () => 1);
     }
-    final peak = counts.reduce((a, b) => a > b ? a : b);
+    final sorted = categories.entries.toList()
+      ..sort(
+        (a, b) => b.value.compareTo(a.value) == 0
+            ? a.key.compareTo(b.key)
+            : b.value.compareTo(a.value),
+      );
+    const limit = 9;
+    final labels = <String>[
+      for (final entry in sorted.take(limit)) _format(entry.key),
+    ];
+    final counts = <double>[
+      for (final entry in sorted.take(limit)) entry.value.toDouble(),
+    ];
+    if (sorted.length > limit) {
+      labels.add(nextEraText(context, 'Other', '其他'));
+      counts.add(
+        sorted.skip(limit).fold(0.0, (sum, entry) => sum + entry.value),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final colors = [
+      scheme.primary,
+      scheme.tertiary,
+      scheme.secondary,
+      scheme.error,
+      scheme.primaryFixedDim,
+      scheme.tertiaryFixedDim,
+    ];
+    return FeatureCard(
+      title: nextEraText(context, 'Distribution gallery', '统计图表'),
+      icon: Dial.stackedBarChart,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FormRow(
+            children: [
+              WorkbenchChoice<_Chart>(
+                initialValue: _chart,
+                decoration: InputDecoration(
+                  labelText: nextEraText(context, 'Chart type', '图表类型'),
+                ),
+                items: [
+                  for (final chart in _Chart.values)
+                    WorkbenchOption(
+                      value: chart,
+                      child: Text(_chartLabel(context, chart)),
+                    ),
+                ],
+                onChanged: (chart) {
+                  if (chart != null) setState(() => _chart = chart);
+                },
+              ),
+              if (_chart == _Chart.counts ||
+                  _chart == _Chart.density ||
+                  _chart == _Chart.all)
+                WorkbenchChoice<int>(
+                  initialValue: _requestedBins,
+                  decoration: InputDecoration(
+                    labelText: nextEraText(context, 'Equal-width bins', '等宽分组'),
+                  ),
+                  items: [
+                    WorkbenchOption(
+                      value: 0,
+                      child: Text(nextEraText(context, 'Automatic', '自动')),
+                    ),
+                    for (final n in [5, 8, 12, 20])
+                      WorkbenchOption(value: n, child: Text('$n')),
+                  ],
+                  onChanged: (bins) {
+                    if (bins != null) setState(() => _requestedBins = bins);
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (final chart
+              in (_chart == _Chart.all
+                  ? _Chart.values.where((value) => value != _Chart.all)
+                  : [_chart])) ...[
+            Text(
+              _chartLabel(context, chart),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (chart == _Chart.counts || chart == _Chart.density)
+              _distribution(context, chart, groups, colors)
+            else if (chart == _Chart.cumulative)
+              _cumulative(context, sorted)
+            else
+              _categories(context, chart, labels, counts, colors),
+            const SizedBox(height: 16),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _distribution(
+    BuildContext context,
+    _Chart chart,
+    _Bins bins,
+    List<Color> colors,
+  ) {
+    if (!bins.width.isFinite || bins.width <= 0) {
+      return Text(
+        nextEraText(
+          context,
+          'The data span exceeds histogram precision.',
+          '数值跨度超出直方图精度。',
+        ),
+      );
+    }
+    final density = chart == _Chart.density;
+    final values = bins.counts
+        .map(
+          (count) => density
+              ? (count / _values.length) / bins.width
+              : count.toDouble(),
+        )
+        .toList();
+    if (values.any((v) => !v.isFinite)) {
+      return Text(
+        nextEraText(context, 'Density exceeds numeric precision.', '密度超出数值精度。'),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          nextEraText(
+            context,
+            density
+                ? 'Area represents relative frequency.'
+                : 'Height represents the number of observations.',
+            density ? '面积表示相对频率。' : '高度表示观测次数。',
+          ),
+        ),
+        ExpandableChart(
+          title: _chartLabel(context, chart),
+          semanticsLabel: _chartLabel(context, chart),
+          painter: _DistributionPainter(
+            values,
+            colors: colors,
+            outline: Theme.of(context).colorScheme.outline,
+            continuous: true,
+          ),
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            for (var i = 0; i < values.length; i++)
+              Text(
+                '[${_format(bins.minimum + i * bins.width)}, '
+                '${_format(bins.minimum + (i + 1) * bins.width)}${i + 1 == values.length ? ']' : ')'}: ${_format(values[i])}',
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _categories(
+    BuildContext context,
+    _Chart chart,
+    List<String> labels,
+    List<double> values,
+    List<Color> colors,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: List<Widget>.generate(binCount, (index) {
-        final start = minimum + width * index;
-        final end = index == binCount - 1 ? maximum : start + width;
-        final label = maximum == minimum
-            ? _format(minimum)
-            : '${_format(start)} – ${_format(end)}';
-        return Semantics(
-          label: AppLocalizations.of(context)
-              .histogramCount(label, counts[index]),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              children: <Widget>[
-                SizedBox(width: 124, child: Text(label)),
-                Expanded(
-                  child: p.LinearProgressIndicator(
-                    value: peak == 0 ? 0 : counts[index] / peak,
-                    minHeight: 18,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(width: 28, child: Text('${counts[index]}')),
-              ],
-            ),
+      children: [
+        ExpandableChart(
+          title: _chartLabel(context, chart),
+          semanticsLabel: _chartLabel(context, chart),
+          painter: _DistributionPainter(
+            values,
+            colors: colors,
+            outline: Theme.of(context).colorScheme.outline,
+            pie: chart == _Chart.pie,
           ),
-        );
-      }),
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    color: colors[i % colors.length],
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${labels[i]}: ${values[i].round()} (${(100 * values[i] / _values.length).toStringAsFixed(1)}%)',
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _cumulative(
+    BuildContext context,
+    List<MapEntry<double, int>> entries,
+  ) {
+    final ascending = entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    final points = <PlotPoint>[];
+    var sum = 0;
+    for (final entry in ascending) {
+      points.add(PlotPoint(entry.key, sum / _values.length));
+      sum += entry.value;
+      points.add(PlotPoint(entry.key, sum / _values.length));
+    }
+    return ExpandableChart(
+      title: _chartLabel(context, _Chart.cumulative),
+      semanticsLabel: _chartLabel(context, _Chart.cumulative),
+      painter: LineSeriesPainter(
+        series: [points],
+        scheme: Theme.of(context).colorScheme,
+      ),
     );
   }
 
@@ -187,15 +396,24 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
   String _format(double value) => value.toStringAsPrecision(10);
 
   Future<void> _calculate() async {
-    final values = _data.text
-        .split(RegExp(r'[,;\s]+'))
+    final inputs = _data.text
+        .split(RegExp(r'[,，;；\s]+'))
         .where((item) => item.trim().isNotEmpty)
-        .map(double.tryParse)
-        .whereType<double>()
-        .toList(growable: false);
-    if (values.isEmpty) {
+        .toList();
+    final parsed = inputs.map(double.tryParse).toList();
+    final invalid = parsed.indexWhere(
+      (value) => value == null || !value.isFinite,
+    );
+    final values = parsed.whereType<double>().toList(growable: false);
+    if (values.isEmpty || invalid >= 0) {
       setState(() {
-        _error = AppLocalizations.of(context).uiNoValidNumbersWereFound;
+        _error = invalid >= 0
+            ? nextEraText(
+                context,
+                'Invalid value #${invalid + 1}: ${inputs[invalid]}',
+                '第 ${invalid + 1} 项不是有限数值：${inputs[invalid]}',
+              )
+            : AppLocalizations.of(context).uiNoValidNumbersWereFound;
         _statistics = null;
         _values = <double>[];
       });
@@ -205,10 +423,23 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
       _busy = true;
       _error = null;
     });
-    final result = await ref.read(calcBackendProvider).statistics(values);
-    if (!mounted) {
+    final revision = ++_revision;
+    final CalcStatistics result;
+    try {
+      result = await ref.read(calcBackendProvider).statistics(values);
+    } catch (_) {
+      if (!mounted || revision != _revision) return;
+      setState(() {
+        _busy = false;
+        _error = nextEraText(
+          context,
+          'Statistics could not be calculated for these values.',
+          '无法计算这组数值的统计量。',
+        );
+      });
       return;
     }
+    if (!mounted || revision != _revision) return;
     setState(() {
       _busy = false;
       _statistics = result;
@@ -224,4 +455,101 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
       backend: ref.read(calcBackendProvider).name,
     );
   }
+}
+
+class _Bins {
+  const _Bins(this.minimum, this.width, this.counts);
+  final double minimum;
+  final double width;
+  final List<int> counts;
+}
+
+_Bins _makeBins(List<double> values, int requested) {
+  final low = values.reduce(math.min);
+  final high = values.reduce(math.max);
+  if (low == high) {
+    final width = math.max(1.0, low.abs() * 1e-12);
+    return _Bins(low - width / 2, width, [values.length]);
+  }
+  final count = requested == 0
+      ? math.sqrt(values.length).ceil().clamp(1, 20)
+      : requested;
+  final width = (high - low) / count;
+  final bins = List<int>.filled(count, 0);
+  if (width > 0 && width.isFinite) {
+    for (final value in values) {
+      final index = ((value - low) / width).floor().clamp(0, count - 1);
+      bins[index]++;
+    }
+  }
+  return _Bins(low, width, bins);
+}
+
+class _DistributionPainter extends CustomPainter {
+  _DistributionPainter(
+    this.values, {
+    required this.colors,
+    required this.outline,
+    this.pie = false,
+    this.continuous = false,
+  });
+  final List<double> values;
+  final List<Color> colors;
+  final Color outline;
+  final bool pie;
+  final bool continuous;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.isEmpty || size.width < 20 || size.height < 20) return;
+    final paint = Paint()..isAntiAlias = true;
+    if (pie) {
+      final rect = Rect.fromCircle(
+        center: size.center(Offset.zero),
+        radius: math.min(size.width, size.height) * .45,
+      );
+      final total = values.fold(0.0, (a, b) => a + b);
+      if (!(total > 0)) return;
+      var start = -math.pi / 2;
+      for (var i = 0; i < values.length; i++) {
+        final sweep = 2 * math.pi * values[i] / total;
+        canvas.drawArc(
+          rect,
+          start,
+          sweep,
+          true,
+          paint..color = colors[i % colors.length],
+        );
+        start += sweep;
+      }
+      return;
+    }
+    final box = Offset.zero & size;
+    final plot = box.deflate(12);
+    final peak = values.reduce(math.max);
+    if (!(peak > 0)) return;
+    final width = plot.width / values.length;
+    for (var i = 0; i < values.length; i++) {
+      final gap = continuous ? .7 : math.min(6.0, width * .14);
+      final height = values[i] / peak * plot.height;
+      canvas.drawRect(
+        Rect.fromLTWH(
+          plot.left + i * width + gap,
+          plot.bottom - height,
+          width - 2 * gap,
+          height,
+        ),
+        paint..color = colors[continuous ? 0 : i % colors.length],
+      );
+    }
+    canvas.drawLine(plot.bottomLeft, plot.bottomRight, paint..color = outline);
+  }
+
+  @override
+  bool shouldRepaint(covariant _DistributionPainter old) =>
+      old.values != values ||
+      old.colors != colors ||
+      old.pie != pie ||
+      old.continuous != continuous ||
+      old.outline != outline;
 }

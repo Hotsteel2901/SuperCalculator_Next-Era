@@ -53,6 +53,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final all = _destinations(context);
+    final settings = ref.watch(appSettingsProvider);
     final selected = math.max(
       0,
       all.indexWhere(
@@ -78,7 +79,17 @@ class _AppShellState extends ConsumerState<AppShell> {
         final wide = _expanded ?? constraints.maxWidth >= 1080;
         final sheet = widget.location == '/sections';
         final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final glassDock =
+            settings.liquidGlassDock &&
+            !settings.highContrast &&
+            !MediaQuery.disableAnimationsOf(context);
         return Scaffold(
+          extendBody:
+              glassDock &&
+              !rail &&
+              !keyboard &&
+              constraints.maxHeight >= 320 &&
+              widget.location != '/calculator',
           body: Row(
             children: [
               if (rail)
@@ -106,22 +117,26 @@ class _AppShellState extends ConsumerState<AppShell> {
                   constraints.maxHeight < 320 ||
                   widget.location == '/calculator'
               ? null
-              : p.NavigationDock(
-                  destinations: [
-                    for (final d in compact)
-                      p.NavigationDockDestination(
-                        glyph: d.glyph,
-                        label: d.label,
-                      ),
-                  ],
-                  selectedIndex: sheet ? 4 : math.min(selected, 4),
-                  onSelected: (i) {
-                    if (sheet && i == 4) {
-                      BackScope.maybeOf(context)?.shell.navigator?.maybePop();
-                    } else {
-                      _select(compact[i].path);
-                    }
-                  },
+              : p.LiquidGlassScope(
+                  enabled: glassDock,
+                  quality: p.LiquidGlassQuality.standard,
+                  child: p.NavigationDock(
+                    destinations: [
+                      for (final d in compact)
+                        p.NavigationDockDestination(
+                          glyph: d.glyph,
+                          label: d.label,
+                        ),
+                    ],
+                    selectedIndex: sheet ? 4 : math.min(selected, 4),
+                    onSelected: (i) {
+                      if (sheet && i == 4) {
+                        BackScope.maybeOf(context)?.shell.navigator?.maybePop();
+                      } else {
+                        _select(compact[i].path);
+                      }
+                    },
+                  ),
                 ),
         );
       },

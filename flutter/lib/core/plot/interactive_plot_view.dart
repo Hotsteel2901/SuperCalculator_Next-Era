@@ -50,6 +50,7 @@ class InteractivePlotView extends StatefulWidget {
     this.lockAspect = false,
     this.onViewportChanged,
     this.palette,
+    this.scrollZoom = true,
     super.key,
   });
 
@@ -117,6 +118,9 @@ class InteractivePlotView extends StatefulWidget {
 
   /// Optional curve palette.
   final List<Color>? palette;
+
+  /// Inline plots let natural wheel scrolling reach the enclosing tool page.
+  final bool scrollZoom;
 
   @override
   State<InteractivePlotView> createState() => InteractivePlotViewState();
@@ -329,6 +333,9 @@ class InteractivePlotViewState extends State<InteractivePlotView>
 
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent ||
+        (!widget.scrollZoom &&
+            !HardwareKeyboard.instance.isControlPressed &&
+            !HardwareKeyboard.instance.isMetaPressed) ||
         !_plotRect.contains(event.localPosition)) {
       return;
     }

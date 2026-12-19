@@ -155,6 +155,10 @@ class CalculatorState {
 
 class CalculatorController extends Notifier<CalculatorState> {
   Timer? _resampleTimer;
+  int _evaluationRevision = 0;
+
+  bool _isCurrent(int revision) =>
+      ref.mounted && revision == _evaluationRevision;
 
   @override
   CalculatorState build() {
@@ -165,8 +169,11 @@ class CalculatorController extends Notifier<CalculatorState> {
   AppSettings get _settings => ref.read(appSettingsProvider);
 
   void setExpression(String value) {
+    _evaluationRevision++;
+    _resampleTimer?.cancel();
     state = state.copyWith(
       expression: value,
+      isCalculating: false,
       clearError: true,
       clearSuggestedViewport: true,
       intersectionPoints: const <PlotPoint>[],
@@ -174,8 +181,11 @@ class CalculatorController extends Notifier<CalculatorState> {
   }
 
   void setSecondaryExpression(String value) {
+    _evaluationRevision++;
+    _resampleTimer?.cancel();
     state = state.copyWith(
       secondaryExpression: value,
+      isCalculating: false,
       clearError: true,
       clearSuggestedViewport: true,
       intersectionPoints: const <PlotPoint>[],
@@ -252,7 +262,13 @@ class CalculatorController extends Notifier<CalculatorState> {
   }
 
   void setX(String value) {
-    state = state.copyWith(xText: value, clearError: true);
+    _evaluationRevision++;
+    _resampleTimer?.cancel();
+    state = state.copyWith(
+      xText: value,
+      clearError: true,
+      isCalculating: false,
+    );
   }
 
   void setParameterRange(double start, double end) {
@@ -269,8 +285,11 @@ class CalculatorController extends Notifier<CalculatorState> {
   }
 
   void setMode(String value) {
+    _evaluationRevision++;
+    _resampleTimer?.cancel();
     state = state.copyWith(
       mode: value,
+      isCalculating: false,
       clearError: true,
       clearSuggestedViewport: true,
       points: const <PlotPoint>[],
@@ -325,6 +344,7 @@ class CalculatorController extends Notifier<CalculatorState> {
       mode == 'vector';
 
   Future<void> evaluate({bool preserveViewport = false}) async {
+    final revision = ++_evaluationRevision;
     final settings = _settings;
     final backend = ref.read(calcBackendProvider);
     final mode = state.mode;
@@ -349,11 +369,16 @@ class CalculatorController extends Notifier<CalculatorState> {
     }
     final x = parsedX ?? 0;
     if (rawExpression.isEmpty) {
-      state = state.copyWith(error: '表达式不能为空。', clearValue: true);
+      state = state.copyWith(
+        error: '表达式不能为空。',
+        clearValue: true,
+        isCalculating: false,
+      );
       return;
     }
     if (mode == 'function' && (parsedX == null || !parsedX.isFinite)) {
       state = state.copyWith(
+        isCalculating: false,
         error: 'x 值必须是有效的有限数值（支持输入如 pi/2）。',
         clearValue: true,
       );
@@ -374,12 +399,13 @@ class CalculatorController extends Notifier<CalculatorState> {
     try {
       if (mode == 'function') {
         final result = await backend.evaluate(expression, x);
+        if (!_isCurrent(revision)) return;
         final points = await _sampleFunction(
           backend,
           expression,
           settings: settings,
         );
-        if (!ref.mounted) return;
+        if (!_isCurrent(revision)) return;
         state = state.copyWith(
           backend: result.backend,
           value: result.value,
@@ -409,7 +435,7 @@ class CalculatorController extends Notifier<CalculatorState> {
         secondary,
         settings: settings,
       );
-      if (!ref.mounted) return;
+      if (!_isCurrent(revision)) return;
       var intersectionPoints = const <PlotPoint>[];
       if (mode == 'multi') {
         try {
@@ -423,6 +449,7 @@ class CalculatorController extends Notifier<CalculatorState> {
           // participate in the intersection query.
         }
       }
+      if (!_isCurrent(revision)) return;
       final fitted = preserveViewport ? null : _fitMode(sampled.points, mode);
       state = state.copyWith(
         backend: backend.name,
@@ -447,14 +474,14 @@ class CalculatorController extends Notifier<CalculatorState> {
         );
       }
     } on FormatException catch (error) {
-      if (!ref.mounted) return;
+      if (!_isCurrent(revision)) return;
       state = state.copyWith(
         isCalculating: false,
         error: error.message,
         clearValue: true,
       );
     } catch (_) {
-      if (!ref.mounted) return;
+      if (!_isCurrent(revision)) return;
       state = state.copyWith(
         isCalculating: false,
         error: '无法计算该表达式，请检查语法或括号匹配。',
@@ -909,6 +936,8 @@ class CalculatorController extends Notifier<CalculatorState> {
   }
 
   void clear() {
+    _evaluationRevision++;
+    _resampleTimer?.cancel();
     state = const CalculatorState.initial();
   }
 }

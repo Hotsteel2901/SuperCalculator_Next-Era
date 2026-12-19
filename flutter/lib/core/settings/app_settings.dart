@@ -156,6 +156,7 @@ class AppSettings {
     this.textScale = 1,
     this.boldText = false,
     this.highContrast = false,
+    this.liquidGlassDock = false,
     this.largeTouchTargets = false,
     this.showTooltips = true,
     this.motionSpeed = MotionSpeed.standard,
@@ -213,6 +214,9 @@ class AppSettings {
 
   /// Requests the highest contrast palette available.
   final bool highContrast;
+
+  /// Enable Prism glass on the floating dock only.
+  final bool liquidGlassDock;
 
   /// Increases minimum control heights and tap targets.
   final bool largeTouchTargets;
@@ -317,6 +321,7 @@ class AppSettings {
     double? textScale,
     bool? boldText,
     bool? highContrast,
+    bool? liquidGlassDock,
     bool? largeTouchTargets,
     bool? showTooltips,
     MotionSpeed? motionSpeed,
@@ -354,6 +359,7 @@ class AppSettings {
       textScale: textScale ?? this.textScale,
       boldText: boldText ?? this.boldText,
       highContrast: highContrast ?? this.highContrast,
+      liquidGlassDock: liquidGlassDock ?? this.liquidGlassDock,
       largeTouchTargets: largeTouchTargets ?? this.largeTouchTargets,
       showTooltips: showTooltips ?? this.showTooltips,
       motionSpeed: motionSpeed ?? this.motionSpeed,
@@ -394,6 +400,7 @@ class AppSettings {
     'textScale': textScale,
     'boldText': boldText,
     'highContrast': highContrast,
+    'liquidGlassDock': liquidGlassDock,
     'largeTouchTargets': largeTouchTargets,
     'showTooltips': showTooltips,
     'motionSpeed': motionSpeed.name,
@@ -462,6 +469,10 @@ class AppSettings {
       ).clamp(0.85, 1.45).toDouble(),
       boldText: _bool(source['boldText'], fallback.boldText),
       highContrast: _bool(source['highContrast'], fallback.highContrast),
+      liquidGlassDock: _bool(
+        source['liquidGlassDock'],
+        fallback.liquidGlassDock,
+      ),
       largeTouchTargets: _bool(
         source['largeTouchTargets'],
         fallback.largeTouchTargets,

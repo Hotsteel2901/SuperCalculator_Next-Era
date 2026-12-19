@@ -81,7 +81,7 @@ class FeaturePageFrame extends StatelessWidget {
             horizontal,
             0,
             horizontal,
-            tokens.pagePadding + 24,
+            tokens.pagePadding + 24 + MediaQuery.paddingOf(context).bottom,
           ),
           sliver: SliverList(
             delegate: SliverChildListDelegate(<Widget>[
@@ -393,10 +393,15 @@ class ExpandableChart extends StatelessWidget {
 }
 
 class LineSeriesPainter extends CustomPainter {
-  const LineSeriesPainter({required this.series, required this.scheme});
+  const LineSeriesPainter({
+    required this.series,
+    required this.scheme,
+    this.scatterSeries = const <int>{},
+  });
 
   final List<List<PlotPoint>> series;
   final ColorScheme scheme;
+  final Set<int> scatterSeries;
 
   static List<Color> seriesColors(ColorScheme scheme) => [
     scheme.primary,
@@ -467,6 +472,14 @@ class LineSeriesPainter extends CustomPainter {
           (point.x - minX) / (maxX - minX) * size.width,
           (maxY - point.y) / (maxY - minY) * size.height,
         );
+        if (!offset.dx.isFinite || !offset.dy.isFinite) {
+          hasPoint = false;
+          continue;
+        }
+        if (scatterSeries.contains(seriesIndex)) {
+          canvas.drawCircle(offset, 3.5, Paint()..color = paint.color);
+          continue;
+        }
         if (hasPoint) {
           path.lineTo(offset.dx, offset.dy);
         } else {
@@ -480,7 +493,9 @@ class LineSeriesPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant LineSeriesPainter oldDelegate) =>
-      oldDelegate.series != series || oldDelegate.scheme != scheme;
+      oldDelegate.series != series ||
+      oldDelegate.scheme != scheme ||
+      oldDelegate.scatterSeries != scatterSeries;
 }
 
 /// Copies a value to the clipboard and confirms with a snack bar.

@@ -22,6 +22,7 @@ class PlotSurface extends ConsumerWidget {
     this.initialPan = Offset.zero,
     this.initialYaw = -.65,
     this.initialPitch = .55,
+    this.scrollZoom = false,
     super.key,
   });
 
@@ -32,6 +33,7 @@ class PlotSurface extends ConsumerWidget {
   final Offset initialPan;
   final double initialYaw;
   final double initialPitch;
+  final bool scrollZoom;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,6 +63,7 @@ class PlotSurface extends ConsumerWidget {
       key: viewKey,
       points: state.points,
       mode: state.mode,
+      scrollZoom: scrollZoom,
       scheme: scheme,
       contours: state.contours,
       intersectionPoints: state.intersectionPoints,
